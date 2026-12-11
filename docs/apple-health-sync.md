@@ -30,11 +30,12 @@ Create a Shortcut named **Health Sync**. Each step reads one value for the last 
 | 5 | (optional) repeat step 4 filtered to Value is Deep, then REM | | set `deep`, `rem` (minutes) |
 | 6 | Find Health Samples | Type: Steps · Start Date is today | Sum, set `steps` |
 | 7 | Find Health Samples | Type: Active Energy · today | Sum, set `energy` |
+| 7b | Find Health Samples | Type: VO2 Max · last 30 days · latest first · Limit 1 | Get Details → Value, set `vo2` (leave out if empty) |
 | 8 | Format Date | Current Date · Custom format `yyyy-MM-dd` | set `day` |
 
 Then:
 
-9. **Dictionary** with the keys `date` = `day`, `rhr`, `hrv`, `resp`, `sleep_min` = `sleep`, `deep_min`, `rem_min`, `steps`, `energy` (Number type for each value).
+9. **Dictionary** with the keys `date` = `day`, `rhr`, `hrv`, `resp`, `sleep_min` = `sleep`, `deep_min`, `rem_min`, `steps`, `energy`, `vo2` (Number type for each value).
 10. **Dictionary** with one key, `days` (Array), containing the dictionary from step 9.
 11. **Get Contents of URL**: `https://health.<you>.workers.dev/in` · Method **POST** · Header `Authorization` = `Bearer YOUR_TOKEN` · Request Body **File** = the dictionary from step 10.
 
@@ -55,6 +56,14 @@ Add these actions to the end of **Health Sync**:
 ## 4. Make it automatic
 
 **Shortcuts → Automation → New → App → "Is Opened"**, choose an app you open every morning (WhatsApp works well), and set it to **Run Immediately** with the Health Sync shortcut. Health data can only be read while the phone is unlocked, which is why an app-open trigger is more reliable than a fixed time. Add a second automation for **Charger → Is Connected** in the evening if you like.
+
+## 5. Craving nudges (optional)
+
+1. Paste the latest `worker/worker.js` into the Worker again and deploy.
+2. Worker → **Settings → Triggers → Cron Triggers → Add**: `*/15 * * * *`.
+3. In the app (opened from the Home Screen): **Settings → Craving nudges** on, allow notifications, then **Send a test**.
+
+The app sends your danger hours each time it syncs, so the timing follows your phone's time zone when you fly.
 
 ## The simpler alternative: Health Auto Export
 

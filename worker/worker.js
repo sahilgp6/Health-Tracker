@@ -10,6 +10,35 @@ const CORS = {
   'Access-Control-Allow-Headers': 'Authorization,Content-Type',
 };
 const TTL = 60 * 60 * 24 * 14;
+
+// Craving nudges: Web Push with no payload. The VAPID key pair is created on first use and kept in KV.
+// Needs a Cron Trigger of */15 * * * * on this Worker.
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function vapid(env) {
+  let v = await env.HT.get('vapid', { type: 'json' });
+  if (!v) {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    v = { priv: await crypto.subtle.exportKey('jwk', kp.privateKey), pub: b64u(await crypto.subtle.exportKey('raw', kp.publicKey)) };
+    await env.HT.put('vapid', JSON.stringify(v));
+  }
+  return v;
+}
+async function sendPush(env, sub) {
+  const v = await vapid(env);
+  const enc = (o) => b64u(new TextEncoder().encode(JSON.stringify(o)));
+  const unsigned = enc({ typ: 'JWT', alg: 'ES256' }) + '.' + enc({ aud: new URL(sub.endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'https://sahilgp6.github.io' });
+  const key = await crypto.subtle.importKey('jwk', v.priv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const sig = b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(unsigned)));
+  return fetch(sub.endpoint, { method: 'POST', headers: { TTL: '1800', Urgency: 'high', Authorization: `vapid t=${unsigned}.${sig}, k=${v.pub}`, 'Content-Length': '0' } });
+}
+async function nudge(env) {
+  const p = await env.HT.get('push', { type: 'json' });
+  if (!p || !p.sub || !p.mins || !p.mins.length) return;
+  const d = new Date(), m = d.getUTCHours() * 60 + d.getUTCMinutes();
+  if (!p.mins.some((t) => (m - t + 1440) % 1440 < 15)) return;
+  const r = await sendPush(env, p.sub);
+  if (r.status === 404 || r.status === 410) await env.HT.delete('push');
+}
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', ...CORS } });
 const id = (p) => `${p}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
 
@@ -56,7 +85,22 @@ export default {
       const items = raw.map((r) => { try { return JSON.parse(r.body); } catch { return null; } }).filter(Boolean);
       return json({ items, count: items.length });
     }
+    if (path === '/push/key') return json({ key: (await vapid(env)).pub });
+    if (path === '/push/sub' && req.method === 'POST') {
+      const b = await req.json();
+      if (!b.sub) await env.HT.delete('push'); else await env.HT.put('push', JSON.stringify({ sub: b.sub, mins: (b.mins || []).slice(0, 6) }));
+      return json({ ok: true });
+    }
+    if (path === '/push/test' && req.method === 'POST') {
+      const p = await env.HT.get('push', { type: 'json' });
+      if (!p || !p.sub) return json({ error: 'no subscription' }, 400);
+      const r = await sendPush(env, p.sub);
+      return json({ ok: r.ok, status: r.status }, r.ok ? 200 : 502);
+    }
     if (path === '/' ) return json({ ok: true, app: 'health-tracker' });
     return json({ error: 'not found' }, 404);
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(nudge(env));
   },
 };

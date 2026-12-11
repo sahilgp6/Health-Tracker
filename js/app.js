@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.5.0';
+const VERSION='1.6.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -23,9 +23,9 @@ let KEY=null,mem=false;
 async function deviceKey(){let k=await idb.get('key');if(!k){k=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);await idb.put('key',k)}return k}
 async function seal(key,obj){const iv=crypto.getRandomValues(new Uint8Array(12));return {iv,ct:new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,te.encode(JSON.stringify(obj))))}}
 async function open_(key,b){return JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.iv},key,b.ct)))}
-const DEF=()=>({v:1,name:'Sahil',age:33,quit:null,smokes:[],cravings:[],health:{days:{},last:0},intake:{water:{},caf:[]},journal:{},body:{},
+const DEF=()=>({v:1,name:'Sahil',age:33,quit:null,smokes:[],cravings:[],health:{days:{},last:0},intake:{water:{},caf:[]},journal:{},body:{},duties:[],
  workouts:{rotation:['Push','Pull','Legs'],target:4,plans:null,sessions:[],draft:null},habits:null,seen:[],
- settings:{night:'auto',worker:'',token:'',waterGoal:3000,proteinGoal:130,bar:20},outbox:[],lastOpen:''});
+ settings:{night:'auto',worker:'',token:'',waterGoal:3000,proteinGoal:130,bar:20,wakeBuf:90,nudges:false},outbox:[],lastOpen:''});
 let st=DEF();
 let saveT=0;function save(){clearTimeout(saveT);saveT=setTimeout(saveNow,250)}
 async function saveNow(){if(mem||!KEY)return;try{await idb.put('vault',await seal(KEY,st))}catch(e){console.error(e)}}
@@ -59,9 +59,9 @@ function lens(c,mode){if(!c)return;let L=c.querySelector('.lens');if(!L){L=docum
  const on=c.querySelector('button.on');if(!on)return;L.style.width=on.offsetWidth+'px';L.style.transform=`translateX(${on.offsetLeft}px)`;if(mode)L.className='lens '+mode;refreshGlass()}
 function ranges(root){root.querySelectorAll('input[type=range]').forEach(r=>{const f=()=>r.style.setProperty('--v',(r.value-r.min)/(r.max-r.min)*100+'%');f();r.addEventListener('input',f)})}
 function stepperHTML(id,val,unit){return `<div class="stepper" id="${id}"><button data-d="-1" aria-label="Less">−</button><b class="num"><span class="rv">${val}</span><small>${unit}</small></b><button data-d="1" aria-label="More">+</button></div>`}
-function bindStepper(id,get,set,step=1,min=0,max=999){const el=$(id);if(!el)return;el.querySelectorAll('button').forEach(b=>b.onclick=()=>{let v=Math.min(max,Math.max(min,+(get()+step*b.dataset.d).toFixed(2)));const old=get();set(v);const rv=el.querySelector('.rv'),dir=v>old?1:-1;if(v===old)return;tone(dir>0?560:480,.025);
+function bindStepper(id,get,set,step=1,min=0,max=999,fmt){const el=$(id);if(!el)return;el.querySelectorAll('button').forEach(b=>b.onclick=()=>{let v=Math.min(max,Math.max(min,+(get()+step*b.dataset.d).toFixed(2)));const old=get();set(v);const rv=el.querySelector('.rv'),dir=v>old?1:-1;if(v===old)return;tone(dir>0?560:480,.025);
  const out=rv.animate?rv.animate([{transform:'translateY(0)',opacity:1},{transform:`translateY(${-dir*70}%)`,opacity:0}],{duration:110,easing:'ease-in'}):null;
- const swapT=()=>{rv.textContent=v;rv.animate&&rv.animate([{transform:`translateY(${dir*70}%)`,opacity:0},{transform:'translateY(0)',opacity:1}],{duration:240,easing:'cubic-bezier(.34,1.56,.64,1)'})};out?out.onfinish=swapT:swapT()})}
+ const swapT=()=>{rv.textContent=fmt?fmt(v):v;rv.animate&&rv.animate([{transform:`translateY(${dir*70}%)`,opacity:0},{transform:'translateY(0)',opacity:1}],{duration:240,easing:'cubic-bezier(.34,1.56,.64,1)'})};out?out.onfinish=swapT:swapT()})}
 const RO=new Map();function figure(svg,draw){if(!svg)return;const f=()=>{const W=svg.clientWidth,Hh=svg.clientHeight;if(W)svg.innerHTML=draw(W,Hh)};const ro=new ResizeObserver(f);ro.observe(svg);RO.set(svg,ro);f()}
 
 /* ================= world: scroller ================= */
@@ -309,7 +309,7 @@ const TRIG=['Coffee','Stress','Driving','Social','Boredom','After a meal','Layov
 /* ================= Apple Health: scores and sync ================= */
 function scores(){const ks=Object.keys(st.health.days).sort();if(!ks.length)return null;return scoreDay(ks[ks.length-1])}
 function scoreDay(last){const ks=Object.keys(st.health.days).sort(),d=st.health.days[last];if(!d)return null;
- const base=ks.filter(k=>k<last).slice(-30).map(k=>st.health.days[k]);
+ const dis=disrupted(),base=ks.filter(k=>k<last&&!dis.has(k)).slice(-30).map(k=>st.health.days[k]);
  const med=a=>{const b=[...a].sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
  const z=(key,val)=>{const xs=base.map(b=>b[key]).filter(x=>x!=null&&!isNaN(x));if(xs.length<3||val==null)return 0;const m=med(xs),mad=med(xs.map(x=>Math.abs(x-m)))*1.4826||Math.max(1,Math.abs(m)*.05);return Math.max(-2.5,Math.min(2.5,(val-m)/mad))};
  const need=480,slp=d.sleep_min!=null?Math.min(1,d.sleep_min/need):null,stg=d.sleep_min&&d.deep_min!=null&&d.rem_min!=null?Math.min(1,(d.deep_min+d.rem_min)/d.sleep_min/.4):null;
@@ -318,7 +318,7 @@ function scoreDay(last){const ks=Object.keys(st.health.days).sort(),d=st.health.
  const recovery=(d.hrv==null&&d.rhr==null)||base.length<3?null:Math.round(Math.max(1,Math.min(99,100/(1+Math.exp(-1.7*comp)))));
  const {load,z2}=loadOf(d);
  const avg=key=>{const xs=base.map(b=>b[key]).filter(x=>x!=null);return xs.length?xs.reduce((a,b)=>a+b,0)/xs.length:null};
- return {date:last,isToday:last===dayKey(),d,recovery,sleepScore,load,z2,base:base.length,avgHrv:avg('hrv'),avgRhr:avg('rhr')}}
+ return {date:last,isToday:last===dayKey(),dis:dis.has(last),d,recovery,sleepScore,load,z2,base:base.length,avgHrv:avg('hrv'),avgRhr:avg('rhr')}}
 function loadOf(d){const rhr=d.rhr||60,mx=208-.7*st.age;let trimp=0,z2=0;
  (d.workouts||[]).forEach(w=>{if(!w.min)return;const hr=w.avg_hr||rhr+(mx-rhr)*.55,r=Math.max(0,Math.min(1,(hr-rhr)/(mx-rhr)));trimp+=w.min*r*.64*Math.exp(1.92*r);if(hr>=mx*.6&&hr<=mx*.72)z2+=w.min});
  if(!trimp&&d.energy)trimp=d.energy/8;return {load:Math.round(21*(1-Math.exp(-trimp/110))*10)/10,z2}}
@@ -328,7 +328,7 @@ let syncing=false;
 async function sync(manual){if(!st.settings.worker||!st.settings.token){if(manual)toast('Add your Worker URL and token first');return}if(syncing)return;syncing=true;
  try{const r=await api('/in');let n=0;const keys=[];for(const it of (r.items||[])){try{n+=mergeHealth(typeof it.body==='string'?JSON.parse(it.body):it.body)}catch(e){}keys.push(it.key)}
   if(keys.length)await api('/ack',{method:'POST',body:JSON.stringify({keys})});
-  await flushOutbox();st.health.last=Date.now();save();if(manual)toast(n?`Synced ${n} day${n>1?'s':''} from Apple Health`:'Up to date');if(n){sceneFromData();renderHome()}}
+  await flushOutbox();pushNudges();st.health.last=Date.now();save();if(manual)toast(n?`Synced ${n} day${n>1?'s':''} from Apple Health`:'Up to date');if(n){sceneFromData();renderHome()}}
  catch(e){if(manual)toast('Sync failed · '+e.message)}finally{syncing=false}}
 async function flushOutbox(){if(!st.outbox.length||!st.settings.worker||!st.settings.token)return;try{await api('/out',{method:'POST',body:JSON.stringify({items:st.outbox})});st.outbox=[];save()}catch(e){}}
 function outbox(item){st.outbox.push(Object.assign({t:Date.now()},item));save();flushOutbox()}
@@ -339,7 +339,7 @@ function normalize(b){if(!b)return [];if(Array.isArray(b))return b.flatMap(norma
  const out={},get=k=>out[k]=out[k]||{date:k};
  for(const m of ((b.data&&b.data.metrics)||b.metrics||[])){const nm=String(m.name||'').toLowerCase();
   for(const p of (m.data||[])){const k=String(p.date||p.startDate||'').slice(0,10);if(!k)continue;const o=get(k),q=+p.qty;
-   if(nm.includes('resting_heart'))o.rhr=q;else if(nm.includes('variability'))o.hrv=q;else if(nm.includes('respiratory'))o.resp=q;
+   if(nm.includes('resting_heart'))o.rhr=q;else if(nm.includes('vo2'))o.vo2=q;else if(nm.includes('variability'))o.hrv=q;else if(nm.includes('respiratory'))o.resp=q;
    else if(nm.includes('step'))o.steps=(o.steps||0)+q;else if(nm.includes('active_energy'))o.energy=(o.energy||0)+(String(m.units).toLowerCase()==='kj'?q/4.184:q);
    else if(nm.includes('sleep')){const hm=x=>x==null?undefined:+x*60;o.sleep_min=hm(p.totalSleep??p.asleep??p.qty);if(p.deep!=null)o.deep_min=hm(p.deep);if(p.rem!=null)o.rem_min=hm(p.rem)}}}
  for(const w of ((b.data&&b.data.workouts)||b.workouts||[])){const k=String(w.start||w.date||'').slice(0,10);if(!k)continue;const o=get(k);o.workouts=o.workouts||[];
@@ -401,15 +401,17 @@ function checkinCard(){const t=st.body[dayKey()]||{};ckW=t.kg||lastWeight();ckM=
  <p class="note">Mood</p><div class="dsel" id="ckm">${MOODS.map((m,i)=>`<button data-i="${i}" class="${ckM===i?'on':''}">${m}</button>`).join('')}</div>
  ${ks.length>=2?'<svg class="fig" id="wfig"></svg>':''}<button class="cta" id="cksave">Save check-in</button>`)}
 function weightTrend(ks){const a=st.body[ks[Math.max(0,ks.length-8)]].kg,b=st.body[ks[ks.length-1]].kg,dlt=b-a;return `${dlt>0?'+':''}${dlt.toFixed(1)} kg over ${Math.min(7,ks.length-1)} weigh-ins`}
-function drawWeight(){const ks=Object.keys(st.body).sort().filter(k=>st.body[k].kg).slice(-60);if(ks.length<2||!$('wfig'))return;const vs=ks.map(k=>st.body[k].kg),mn=Math.min(...vs)-.5,mx=Math.max(...vs)+.5,t0=new Date(ks[0]).getTime(),t1=Math.max(new Date(ks[ks.length-1]).getTime(),t0+D);
- figure($('wfig'),(W,Hh)=>{const X=k=>4+(new Date(k).getTime()-t0)/(t1-t0)*(W-8),Y=v=>(1-(v-mn)/(mx-mn))*(Hh-18)+6;let qd='';
+function drawLine(svg,ks,vs,unit,col){if(!svg||ks.length<2)return;const mn=Math.min(...vs)-.5,mx=Math.max(...vs)+.5,t0=new Date(ks[0]).getTime(),t1=Math.max(new Date(ks[ks.length-1]).getTime(),t0+D);
+ figure(svg,(W,Hh)=>{const X=k=>4+(new Date(k).getTime()-t0)/(t1-t0)*(W-8),Y=v=>(1-(v-mn)/(mx-mn))*(Hh-18)+6;let qd='';
   if(st.quit){const qx=4+(st.quit.date-t0)/(t1-t0)*(W-8);if(qx>4&&qx<W-4)qd=`<line x1="${qx}" x2="${qx}" y1="0" y2="${Hh-14}" stroke="#f2c27b" stroke-dasharray="3 3"/><text x="${qx+4}" y="10" fill="#f2c27b" font-size="10">quit day</text>`}
-  return qd+`<path d="${ks.map((k,i)=>(i?'L':'M')+X(k).toFixed(1)+' '+Y(vs[i]).toFixed(1)).join(' ')}" fill="none" stroke="#a6dcb6" stroke-width="2"/><text x="4" y="${Hh-2}" fill="rgba(246,243,236,.6)" font-size="10">${vs[0]} kg</text><text x="${W-4}" y="${Hh-2}" text-anchor="end" fill="#f6f3ec" font-size="10">${vs[vs.length-1]} kg</text>`})}
+  return qd+`<path d="${ks.map((k,i)=>(i?'L':'M')+X(k).toFixed(1)+' '+Y(vs[i]).toFixed(1)).join(' ')}" fill="none" stroke="${col}" stroke-width="2"/><text x="4" y="${Hh-2}" fill="rgba(246,243,236,.6)" font-size="10">${vs[0]} ${unit}</text><text x="${W-4}" y="${Hh-2}" text-anchor="end" fill="#f6f3ec" font-size="10">${vs[vs.length-1]} ${unit}</text>`})}
+function drawWeight(){const ks=Object.keys(st.body).sort().filter(k=>st.body[k].kg).slice(-60);drawLine($('wfig'),ks,ks.map(k=>st.body[k].kg),'kg','#a6dcb6')}
+function drawVo2(){const ks=Object.keys(st.health.days).sort().filter(k=>st.health.days[k].vo2).slice(-120);drawLine($('vfig'),ks,ks.map(k=>st.health.days[k].vo2),'','#8fc7e8')}
 
 /* ================= journal and what moves your numbers ================= */
 const TAGS=['Late coffee','Alcohol','Night flight','Early report','Long duty','Ate late','Stressed','Screens in bed','Meditated','Sauna or stretch'];
 function journalCard(){const td=st.journal[dayKey()]||[];return card('jr',`<h2>Journal <span>tag today, see what changes tomorrow</span></h2><div class="chips" id="jr">${TAGS.map(t=>`<button class="${td.includes(t)?'on':''}">${t}</button>`).join('')}</div>`)}
-function autoTags(k){const t=[];if(st.smokes.some(x=>dayKey(new Date(x.t))===k))t.push('Smoked');if(st.intake.caf.some(c=>dayKey(new Date(c.t))===k&&new Date(c.t).getHours()>=14))t.push('Coffee after 2 pm');if(st.workouts.sessions.some(s=>s.d===k))t.push('Trained');if(((st.intake.protein||{})[k]||0)>=st.settings.proteinGoal)t.push('Hit protein');return t}
+function autoTags(k){const t=[];if(st.smokes.some(x=>dayKey(new Date(x.t))===k))t.push('Smoked');if(st.intake.caf.some(c=>dayKey(new Date(c.t))===k&&new Date(c.t).getHours()>=14))t.push('Coffee after 2 pm');if(st.workouts.sessions.some(s=>s.d===k))t.push('Trained');(st.duties||[]).forEach(d=>{if(isNight(d)&&dayKey(new Date(d.rep))===k)t.push('Night flight');if(new Date(d.rep).getHours()<6&&dayKey(new Date(d.rep))===nextKey(k))t.push('Early report')});if(((st.intake.protein||{})[k]||0)>=st.settings.proteinGoal)t.push('Hit protein');return t}
 function nextKey(k){return dayKey(new Date(new Date(k+'T12:00').getTime()+D))}
 function insights(){const out=[];const days=Object.keys(st.health.days).sort();if(days.length<6)return out;
  const val=k=>{const sd=scoreDay(k);if(sd&&sd.recovery!=null)return ['recovery',sd.recovery];const d=st.health.days[k];return d&&d.hrv!=null?['HRV',d.hrv]:null};
@@ -446,9 +448,79 @@ function bindHomeExtras(){
  bindStepper('ckw',()=>ckW,v=>{ckW=v},.1,30,250);
  const m=$('ckm');if(m){setTimeout(()=>lens(m),0);m.querySelectorAll('button').forEach(b=>b.onclick=()=>{ckM=+b.dataset.i;m.querySelectorAll('button').forEach(y=>y.classList.toggle('on',y===b));lens(m);tone(500+ckM*40,.03)})}
  if($('cksave'))$('cksave').onclick=e=>{const k=dayKey(),prev=st.body[k]||{};st.body[k]={kg:+(+ckW).toFixed(1),mood:ckM};save();if(prev.kg!==st.body[k].kg)outbox({type:'weight',kg:st.body[k].kg});e.target.classList.add('ok');e.target.textContent='Saved';tone(660);setTimeout(renderHome,700)};
- drawWeight();
+ drawWeight();drawVo2();
+ if($('dadd'))$('dadd').onclick=()=>dutyForm();if($('dlist'))$('dlist').onclick=dutyList;
  const jr=$('jr');if(jr)jr.querySelectorAll('button').forEach(b=>b.onclick=()=>{const k=dayKey(),a=st.journal[k]=st.journal[k]||[],t=b.textContent,i=a.indexOf(t);if(i>=0)a.splice(i,1);else a.push(t);b.classList.toggle('on');tone(540,.03);save()});
  if($('share'))$('share').onclick=shareRecap}
+
+
+/* ================= pilot mode ================= */
+const fmtT=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+const fmtDT=t=>new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+' · '+fmtT(t);
+const tzTxt=h=>h?(h>0?'+':'−')+Math.abs(h)+' h':'None';
+function isNight(d){const end=Math.min(d.rel,d.rep+14*3600000);for(let t=d.rep;t<end;t+=15*60000){const h=new Date(t).getHours();if(h>=2&&h<5)return true}return false}
+function disrupted(){const out=new Set();(st.duties||[]).forEach(d=>{if(isNight(d)){out.add(dayKey(new Date(d.rel)));out.add(dayKey(new Date(d.rel+D)))}
+ if(new Date(d.rep).getHours()<6)out.add(dayKey(new Date(d.rep)));
+ if(d.lay&&Math.abs(d.tz)>=3)for(let t=d.rep;t<=d.rel+D;t+=D)out.add(dayKey(new Date(t)))});return out}
+function nextDuty(){const now=Date.now();return (st.duties||[]).filter(d=>d.rel>now).sort((a,b)=>a.rep-b.rep)[0]}
+function dutyPlan(d){const wake=d.rep-(st.settings.wakeBuf||90)*60000;let bed=wake-7.5*3600000;const tips=[];const night=isNight(d);
+ const bh=new Date(bed).getHours();if(!night&&bh>=12&&bh<21){const b=new Date(bed);b.setHours(21,0,0,0);bed=+b;const got=(wake-bed)/3600000;tips.push(got<6.5?`An early report. Bed at 21:00 still gives only ${got.toFixed(1)} h, so nap 20 to 90 minutes in the early afternoon.`:'An early report. Dim the lights and put the phone away from about 20:00 so you fall asleep on time.')}
+ let caf=bed-8*3600000;
+ if(night){bed=d.rep-9*3600000;const b=new Date(d.rep);b.setHours(14,0,0,0);caf=d.rel-4*3600000;tips.push('Night duty. Sleep normally the night before, then nap 90 minutes in the afternoon before report. Caffeine is fine until 4 hours before the end of duty.','After release, sleep 3 to 4 hours only, then stay up until local evening.');
+  return {night,wake:null,bed:+b,caf,tips:tips.concat(lightTips(d))}}
+ return {night,wake,bed,caf,tips:tips.concat(lightTips(d))}}
+function lightTips(d){const a=Math.abs(d.tz||0);if(a<3)return a?['Small time change. Keep your normal routine.']:[];
+ if((d.lay||0)<=2)return [`Short layover across ${a} h. Stay on home time: sleep when it is night at home if you can, and wear sunglasses in bright light at the wrong times.`];
+ return [d.tz>0?'Going east. Get bright light in the destination morning, avoid it late in the evening, and move bedtime about an hour earlier each day.':'Going west. Get light in the destination late afternoon and evening, avoid it early in the morning, and move bedtime later each day.']}
+function dutyCard(){const d=nextDuty();if(!d)return card('duty',`<h2>Pilot mode</h2><p class="note">Add your next duty for a sleep window, caffeine cutoff and time-zone plan.</p><button class="cta" id="dadd">Add a duty</button>`);
+ const p=dutyPlan(d),on=Date.now()>=d.rep;
+ return card('duty',`<h2>${on?'On duty':'Next duty'} <span>report ${fmtDT(d.rep)}</span></h2><div class="stats num" style="margin-top:6px">${p.night?`<div>Nap from<b>${fmtT(p.bed)}</b></div>`:`<div>Bed by<b>${fmtT(p.bed)}</b></div><div>Wake<b>${fmtT(p.wake)}</b></div>`}<div>Caffeine until<b>${fmtT(p.caf)}</b></div><div>Time change<b>${tzTxt(d.tz)}</b></div></div>${p.tips.map(t=>`<div class="tip">${t}</div>`).join('')}<button class="cta" id="dlist">Duties</button>`)}
+function dutyList(){const ds=(st.duties||[]).filter(d=>d.rel>Date.now()-2*D).sort((a,b)=>a.rep-b.rep);
+ openSheet(`<h3>Duties</h3><p>Times are in your phone's current time. Duty nights stay out of your recovery baseline.</p>${ds.length?ds.map(d=>`<div class="drow"><div><b>${fmtDT(d.rep)}</b><br><span>to ${fmtDT(d.rel)} · ${tzTxt(d.tz)}${d.lay?' · '+d.lay+' night layover':''}${isNight(d)?' · night':''}</span></div><button data-id="${d.id}" aria-label="Delete duty">✕</button></div>`).join(''):'<p class="note">No upcoming duties.</p>'}<button class="sbtn pri" id="dnew">Add a duty</button><button class="sbtn" id="stc">Close</button>`);
+ sheet.querySelectorAll('.drow button').forEach(b=>b.onclick=()=>{st.duties=st.duties.filter(d=>d.id!==b.dataset.id);save();dutyList();renderHome()});$('dnew').onclick=()=>dutyForm();$('stc').onclick=closeSheet}
+function dutyForm(){const loc=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);const t0=new Date();t0.setDate(t0.getDate()+1);t0.setHours(6,0,0,0);let tz=0,lay=0;
+ openSheet(`<h3>Add a duty</h3><p>Report</p><input class="field" type="datetime-local" id="drep" value="${loc(+t0)}"><p>Release (end of the whole trip, back home)</p><input class="field" type="datetime-local" id="drel" value="${loc(+t0+9*3600000)}">
+ <div class="frow"><div><p>Time change at destination</p>${stepperHTML('dtz','None','')}</div><div><p>Layover nights</p>${stepperHTML('dlay',0,'')}</div></div><button class="sbtn pri" id="dsave">Save duty</button><button class="sbtn" id="stc">Cancel</button>`);
+ bindStepper('dtz',()=>tz,v=>{tz=v},.5,-12,14,tzTxt);bindStepper('dlay',()=>lay,v=>{lay=v},1,0,10);
+ $('stc').onclick=closeSheet;$('dsave').onclick=()=>{const rep=new Date($('drep').value).getTime(),rel=new Date($('drel').value).getTime();if(!rep||!rel||rel<=rep){toast('Release must be after report');return}
+  st.duties=(st.duties||[]).filter(d=>d.rel>Date.now()-30*D);st.duties.push({id:Math.random().toString(36).slice(2,9),rep,rel,tz,lay});save();toast('Duty saved');closeSheet();renderHome()}}
+
+/* ================= recovery-aware training ================= */
+function liteMode(){const W=st.workouts;if(W.deload&&W.deload>Date.now())return 'deload';const sc=scores();if(sc&&sc.isToday&&sc.recovery!=null&&sc.recovery<34&&W.full!==dayKey())return 'red';return ''}
+function applyLite(){const m=liteMode();if(!m)return;plan=plan.map(x=>x.id==='zone2'?x:Object.assign(x,m==='deload'?{sets:Math.max(2,x.sets-1),w:Math.round(x.w0*.85/2.5)*2.5,sug:'Deload week · about 85% of your weight, one set fewer'}:{sets:Math.max(2,x.sets-1),w:x.w0,sug:'Low recovery · one set fewer, no weight increase'}))}
+function needDeload(){const W=st.workouts;if(liteMode()==='deload'||(W.deloadOff||0)>Date.now())return false;const dis=disrupted(),rec=[];
+ for(let i=0;i<7;i++){const k=dayKey(new Date(Date.now()-i*D));if(dis.has(k))continue;const sd=scoreDay(k);if(sd&&sd.recovery!=null)rec.push(sd.recovery)}
+ return rec.length>=4&&rec.filter(r=>r<45).length>=4&&W.sessions.filter(s=>Date.now()-new Date(s.d+'T12:00')<10*D).length>=3}
+function renderLite(){const el=$('lite');if(!el)return;const W=st.workouts,m=liteMode();let h='';
+ if(m==='deload')h=`<div class="tip">Deload week until ${new Date(W.deload).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}. Lighter loads let your body catch up so strength comes back higher.<button class="sbtn" id="lend">End deload</button></div>`;
+ else if(m==='red')h=`<div class="tip">Recovery is ${scores().recovery}% today. Today's session is one set lighter with no weight increases.<button class="sbtn" id="lfull">Train full anyway</button></div>`;
+ else if(needDeload())h=`<div class="tip">Recovery has been low most of this week while you kept training. A lighter week now usually brings strength back up.<div class="frow"><button class="sbtn pri" id="ldl">Start deload week</button><button class="sbtn" id="lno">Not now</button></div></div>`;
+ el.innerHTML=h;const re=()=>{W.draft=null;save();mkPlan();renderTrain()};
+ if($('lend'))$('lend').onclick=()=>{W.deload=0;re()};if($('lfull'))$('lfull').onclick=()=>{W.full=dayKey();re()};if($('ldl'))$('ldl').onclick=()=>{W.deload=Date.now()+7*D;re()};if($('lno'))$('lno').onclick=()=>{W.deloadOff=Date.now()+3*D;save();renderLite()}}
+
+/* ================= craving nudges (web push via the Worker) ================= */
+function nudgeHours(){const ev=[...st.cravings,...st.smokes].filter(x=>Date.now()-x.t<30*D),hrs=Array(24).fill(0);ev.forEach(x=>hrs[new Date(x.t).getHours()]++);
+ return hrs.map((n,h)=>[n,h]).filter(a=>a[0]>=2).sort((a,b)=>b[0]-a[0]).slice(0,3).map(a=>a[1]).sort((a,b)=>a-b)}
+function nudgeText(){const h=nudgeHours();return h.length?'Danger hours: '+h.map(x=>String(x).padStart(2,'0')+':00').join(', '):'Needs at least two cravings or cigarettes logged in the same hour.'}
+const u8=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');const r=atob(s+'==='.slice((s.length+3)%4));return Uint8Array.from(r,c=>c.charCodeAt(0))};
+async function enableNudges(){if(!st.settings.worker||!st.settings.token){toast('Set up Health sync first, nudges use the same Worker');return false}
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){toast('Open the app from your Home Screen to allow notifications');return false}
+ const perm=await Notification.requestPermission();if(perm!=='granted'){toast('Notifications are off for this app');return false}
+ try{const reg=await navigator.serviceWorker.ready,{key}=await api('/push/key');let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(key)});
+  st.settings.nudges=true;save();await pushNudges(sub);return true}catch(e){toast('Could not turn on · '+e.message);return false}}
+async function pushNudges(sub){if(!st.settings.nudges||!st.settings.worker||!('serviceWorker' in navigator))return;try{if(!sub){const reg=await navigator.serviceWorker.ready;sub=await reg.pushManager.getSubscription();if(!sub)return}
+ const off=new Date().getTimezoneOffset();await api('/push/sub',{method:'POST',body:JSON.stringify({sub:sub.toJSON(),mins:nudgeHours().map(h=>((h*60-15+off)%1440+1440)%1440)})})}catch(e){}}
+async function disableNudges(){st.settings.nudges=false;save();try{await api('/push/sub',{method:'POST',body:JSON.stringify({sub:null})});const reg=await navigator.serviceWorker.ready,x=await reg.pushManager.getSubscription();if(x)await x.unsubscribe()}catch(e){}}
+
+/* ================= body timeline, cardio ================= */
+const TL=[[20/1440,'20','minutes','Heart rate and blood pressure start to drop.'],...MSL];
+function bodyCard(){const q=quitStats();if(!q)return '';const per=st.quit.price/st.quit.pack;
+ if(q.pre){const wk=st.smokes.filter(x=>Date.now()-x.t<7*D).length;return card('tl',`<h2>What quitting gives back</h2><div class="stats num" style="margin-top:6px"><div>Spent this week<b>${inr(wk*per)}</b></div><div>A year at this pace<b>${inr(wk*per*52)}</b></div></div><p class="note">From your quit day, this tracks money saved and what your body repairs, step by step.</p>`)}
+ const fd=q.streak/D,next=TL.find(m=>m[0]>fd),done=TL.filter(m=>m[0]<=fd);
+ return card('tl',`<h2>Your body since the last cigarette <span>${done.length} of ${TL.length}</span></h2>${next?`<div class="tip"><b>Next · ${next[1]} ${next[2]}</b><br>${next[3]}<div class="bar"><i style="width:${Math.min(100,fd/next[0]*100)}%"></i></div><p class="note">${dur((next[0]-fd)*D)} to go</p></div>`:''}<div class="tl">${done.slice().reverse().map(m=>`<p><b>✓ ${m[1]} ${m[2]}</b> · ${m[3]}</p>`).join('')}</div><div class="stats num" style="margin-top:10px"><div>Saved so far<b>${inr(q.saved)}</b></div><div>Every year<b>${inr(st.quit.cpd*per*365)}</b></div></div>`)}
+function cardioCard(){const ks=Object.keys(st.health.days).sort(),vk=ks.filter(k=>st.health.days[k].vo2),ws=dayKey(weekStart());let z2=0;ks.filter(k=>k>=ws).forEach(k=>z2+=loadOf(st.health.days[k]).z2);
+ return card('cardio',`<h2>Cardio fitness <span>VO2 max from your Watch</span></h2><div class="big num">${vk.length?st.health.days[vk[vk.length-1]].vo2:'–'}<small> ml/kg/min</small></div>${vk.length>=2?'<svg class="fig" id="vfig"></svg>':'<p class="note">Your Watch estimates VO2 max on outdoor walks and runs with GPS. It appears here once Health sync sends it, charted against your quit day.</p>'}
+ <p class="note" style="margin-top:12px">Zone 2 this week · ${Math.round(z2)} of 150 min</p><div class="bar"><i style="width:${Math.min(100,z2/150*100)}%;background:#8fc7e8"></i></div>`)}
 
 /* ================= home ================= */
 function card(id,html,cls=''){return `<div class="card glass ${cls}" data-r="24" data-id="${id}">${html}</div>`}
@@ -461,13 +533,13 @@ function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
  else{$('rec').textContent='–';arc.style.strokeDashoffset=283;$('verdict').textContent=st.settings.worker?'Waiting for Apple Health':'Connect Apple Health';$('why').textContent='Your recovery score appears after the first sync.'}
  let h='';
  if(sc){const d=sc.d,arrow=(v,b,inv)=>v==null||b==null?'':((inv?v<b:v>b)?' ↑':' ↓');const cls=(v,b,inv)=>v==null||b==null?'':((inv?v<b:v>b)?'up':'dn');
-  h+=card('rec',`<h2>Recovery <span>vs your ${sc.base}-day baseline</span></h2><div class="big num">${sc.recovery??'–'}<small>%</small></div>
+  h+=card('rec',`<h2>Recovery <span>vs your ${sc.base}-day baseline</span></h2>${sc.dis?'<p class="note">Duty night. A lower score is expected, and this night stays out of your baseline.</p>':''}<div class="big num">${sc.recovery??'–'}<small>%</small></div>
   <div class="stats num"><div>HRV<b class="${cls(d.hrv,sc.avgHrv)}">${d.hrv!=null?d.hrv+' ms'+arrow(d.hrv,sc.avgHrv):'–'}</b></div><div>Resting HR<b class="${cls(d.rhr,sc.avgRhr,1)}">${d.rhr!=null?d.rhr+' bpm'+(arrow(d.rhr,sc.avgRhr,1)?(d.rhr<sc.avgRhr?' ↓':' ↑'):''):'–'}</b></div>
   <div>Sleep<b>${d.sleep_min!=null?Math.floor(d.sleep_min/60)+'h '+pad(Math.round(d.sleep_min%60))+'m':'–'}</b></div><div>Resp. rate<b>${d.resp??'–'}</b></div></div>`);
   h+=`<div class="row2">${card('load',`<h2>Load</h2><div class="big num">${sc.load}<small> /21</small></div><div class="bar"><i style="width:${sc.load/21*100}%"></i></div><p class="note">${sc.recovery!=null?verdict(sc.recovery)[1].replace('Load target today','Target'):'From workouts and energy'}</p>`)}
   ${card('sleep',`<h2>Sleep</h2><div class="big num">${sc.sleepScore??'–'}<small>%</small></div><div class="bar"><i style="width:${sc.sleepScore||0}%;background:var(--good)"></i></div><p class="note">Need about 8h</p>`)}</div>`}
  else h+=card('connect',`<h2>Apple Health</h2><p style="margin-top:6px">Sync resting heart rate, HRV, sleep and workouts to unlock recovery, load and sleep scores.</p><button class="cta" id="gohealth" data-keep>Set up sync</button>`);
- h+=recapCard();
+ h+=dutyCard()+recapCard();
  if(!q){const td=dayKey(),n=st.smokes.filter(x=>dayKey(new Date(x.t))===td).length,wk=Array.from({length:7},(_,i)=>{const k=dayKey(new Date(Date.now()-(6-i)*D));return st.smokes.filter(x=>dayKey(new Date(x.t))===k).length}),mx=Math.max(1,...wk);
   h+=card('quit',`<h2>Smoking <span>no quit day yet</span></h2><div class="big num">${n}<small> today</small></div><div class="wkb">${wk.map((v,i)=>`<i style="height:${Math.max(3,v/mx*36)}px" class="${i===6?'t':''}"></i>`).join('')}</div><p class="note">Last 7 days · ${wk.reduce((a,b)=>a+b,0)} cigarettes</p><button class="hold" id="hsmoke"><span>Hold to log a cigarette</span></button><button class="cta" id="goquit">Set quit day</button>`)}
  else if(q.pre)h+=card('quit',`<h2>Cutting down <span>quit day in ${dur(q.countdown)}</span></h2><div class="big num">${q.today}<small> / ${q.target} today</small></div><div class="bar"><i style="width:${Math.min(100,q.target?q.today/q.target*100:100)}%;background:${q.today>q.target?'var(--bad)':'var(--gold)'}"></i></div>
@@ -479,7 +551,7 @@ function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
   <div class="mrow" style="margin-top:14px"><span>Protein</span><div class="bar"><i style="width:${Math.min(100,proteinToday()/st.settings.proteinGoal*100)}%;background:#e3a86b"></i></div><b class="num" style="width:auto">${nf(proteinToday())}/${st.settings.proteinGoal} g</b></div><div class="chips" id="pro">${[10,20,30].map(g=>`<button data-g="${g}">+${g} g</button>`).join('')}<button data-g="-10">−10</button></div><p class="note" style="margin-top:12px">Caffeine</p><div class="chips" id="caf" style="margin-top:6px">${[['Espresso',64],['Coffee',95],['Tea',47],['Cola',34]].map(([n,mg])=>`<button data-mg="${mg}">${n} · ${mg}</button>`).join('')}</div><p class="note">${esc(cafLine())}</p>`);
  {const H=ensureHabits(),td=H.log[dayKey()]=H.log[dayKey()]||[];const sd=st.health.days[dayKey()];if(sd&&sd.steps>=8000&&H.items.some(i=>i.id==='steps')&&!td.includes('steps'))td.push('steps');
   h+=card('stack',`<h2>Daily stack <span>${H.items.filter(i=>td.includes(i.id)).length} of ${H.items.length} today</span></h2><div class="hab">${H.items.map(it=>{const k=habitStreak(it.id);return `<button class="hb ${td.includes(it.id)?'on':''}" data-id="${esc(it.id)}"><i></i><span>${esc(it.n)}</span><em>${k>1?k+' day streak':''}</em></button>`}).join('')}</div><button class="cta" id="habedit">Edit stack</button>`)}
- h+=checkinCard()+journalCard()+whyCard();
+ h+=bodyCard()+cardioCard()+checkinCard()+journalCard()+whyCard();
  const ev=[...st.cravings,...st.smokes].filter(x=>Date.now()-x.t<30*D);
  h+=card('ins',`<h2>Danger hours <span>last 30 days</span></h2>${ev.length>=1?`<svg class="fig" id="dh"></svg><p class="note" id="dhs"></p>`:'<p class="note">Log cravings with SOS, and any cigarettes, to see when they hit hardest.</p>'}`);
  const ks=Object.keys(st.health.days).sort().slice(-14).filter(k=>st.health.days[k].rhr);
@@ -522,7 +594,7 @@ const daysSince=t=>{const ss=st.workouts.sessions;for(let i=ss.length-1;i>=0;i--
 function suggestType(){const W=st.workouts,rot=(W.rotation&&W.rotation.length?W.rotation:['Push','Pull','Legs']);const doneToday=W.sessions.filter(s=>s.d===dayKey()).map(s=>s.day);
  if(W.draft&&W.draft.v===3&&W.draft.d===dayKey())return W.draft.day;
  let best=rot[0],bd=-1;rot.forEach(t=>{const d=daysSince(t);if(!doneToday.includes(t)&&d>bd){bd=d;best=t}});return best}
-function lastFor(id){const ss=st.workouts.sessions;for(let i=ss.length-1;i>=0;i--){const e=ss[i].ex.find(x=>x.id===id);if(e&&e.sets.length)return e}return null}
+function lastFor(id){const ss=st.workouts.sessions;for(let i=ss.length-1;i>=0;i--){if(ss[i].dl)continue;const e=ss[i].ex.find(x=>x.id===id);if(e&&e.sets.length)return e}return null}
 const START={barbell:20,dumbbell:10,cable:20,machine:20,kettlebell:12,band:0,bodyweight:0,other:10};
 function mkItem(p){const L=lastFor(p.id),eq=LIB[p.id]?LIB[p.id].equipment:'other';
  const lw=L?Math.max(...L.sets.map(s=>s[0])):p.id==='zone2'?0:(START[eq]??10);const ls=L?L.sets.filter(s=>s[0]===lw):[],last=ls.map(s=>s[1]),rirs=ls.map(s=>s[2]).filter(v=>v!=null);
@@ -530,7 +602,7 @@ function mkItem(p){const L=lastFor(p.id),eq=LIB[p.id]?LIB[p.id].equipment:'other
  return {id:p.id,nm:p.nm,sets:p.sets,rg:p.rg,w0:lw,w:hit?lw+2.5:lw,last,reps:lo||last[0]||10,done:[],sug:hit?`All sets hit ${hi} last time · weight up 2.5 kg`:grind?`Hit ${hi} but at your limit · same weight, keep a rep in reserve`:miss?`Missed ${lo} reps last time · same weight, own the reps`:(!L&&p.id!=='zone2'?'First time · set your working weight, then log':'')}}
 function mkPlan(){ensurePlans();const W=st.workouts;if(!selType)selType=suggestType();const day=selType;
  if(W.draft&&W.draft.v===3&&W.draft.d===dayKey()&&W.draft.day===day){plan=W.draft.plan;hotel=!!W.draft.hotel;return}
- plan=(W.plans[day]||[]).map(mkItem);if(hotel)applyHotel()}
+ plan=(W.plans[day]||[]).map(mkItem);if(hotel)applyHotel();applyLite()}
 function saveDraft(){if(selType&&selType!=='Rest'){st.workouts.draft={v:3,d:dayKey(),day:selType,plan,hotel};save()}}
 function applyHotel(){plan=plan.map(x=>{const L=LIB[x.id];if(!L||['dumbbell','bodyweight'].includes(L.equipment))return x;const alt=LIB[L.alternatives[0]];
  return alt?Object.assign({},mkItem({id:alt.id,nm:alt.name,sets:x.sets,rg:alt.suggested_rep_range}),{sug:'Swapped for hotel gym'}):x})}
@@ -540,7 +612,7 @@ function renderTrain(){ensurePlans();const W=st.workouts;if(!selType)selType=sug
  $('tdate').textContent=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
  $('ttitle').textContent=d==='Rest'?'Rest day':d;
  $('tsub').textContent=d==='Rest'?'Recovery counts as training. Walk, stretch, sleep.':`${plan.length} exercises · about ${Math.round(plan.reduce((a,x)=>a+(x.id==='zone2'?25:x.sets*2.6),0)/5)*5} min`+(d===sug?' · next in your rotation':'');
- const wd=weekDays(),done=wd.filter(x=>x.s.length).length;
+ renderLite();const wd=weekDays(),done=wd.filter(x=>x.s.length).length;
  $('week').innerHTML=wd.map((x,i)=>`<button class="${x.d===dayKey()?'on':''} ${x.s.length?'dn':''}" data-i="${i}">${'MTWTFSS'[i]}<b>${x.s.length?x.s[0].day:x.d>dayKey()?'·':x.d===dayKey()?'Today':'Rest'}</b></button>`).join('');
  $('week').querySelectorAll('button').forEach(b=>b.onclick=()=>dayDetail(wd[+b.dataset.i].d));
  $('pick').innerHTML=['Push','Pull','Legs','Cardio','Rest'].map(t=>`<button class="${t===d?'on':''}" data-t="${t}">${t}${t===sug&&t!==d?' ·':''}</button>`).join('');lens($('pick'));
@@ -611,7 +683,7 @@ hold($('finish'),1000,finishWorkout,'Workout saved');
 function finishWorkout(){const ex=plan.filter(x=>x.done.length).map(x=>({id:x.id,nm:x.nm,sets:x.done.map(s=>[s.w,s.r,s.rir])}));
  if(!ex.length){toast('Log at least one set first');return}
  let pr=null;plan.forEach(x=>{if(x.id==='zone2'||!x.last.length)return;const ml=Math.max(...x.last);x.done.forEach(d=>{const g=d.w>x.w0?['w',d.w-x.w0]:d.w===x.w0&&d.r>ml?['r',d.r-ml]:null;if(g&&(!pr||d.w>pr.d.w))pr={x,d,g}})});
- const sess={d:dayKey(),day:selType,ex};st.workouts.sessions.push(sess);st.workouts.draft=null;save();
+ const sess={d:dayKey(),day:selType,ex};if(liteMode()==='deload')sess.dl=1;st.workouts.sessions.push(sess);st.workouts.draft=null;save();
  const z=ex.find(e=>e.id==='zone2');if(z){const k=dayKey();const hd=st.health.days[k]||(st.health.days[k]={});hd.z2_logged=(hd.z2_logged||0)+z.sets.reduce((a,s)=>a+s[1],0)}
  const after=()=>{summary(sess);openIdx=-1;selType=null;mkPlan();renderTrain()};
  if(pr)moment({type:'pr',kicker:'New personal best',big:pr.d.w||pr.d.r,small:pr.d.w?'kg':'reps',sub:pr.x.nm,detail:`× ${pr.d.r} reps · ${pr.g[0]==='w'?'+'+pr.g[1]+' kg':'+'+pr.g[1]+' reps'} on last time`,btn:'See session',onClose:after});else after()}
@@ -719,6 +791,8 @@ function openSettings(){const s=st.settings;
  openSheet(`<h3>Settings</h3><h4>Day and night</h4><div class="sol" id="sol"><button data-m="auto">Auto</button><button data-m="day">☀︎ Day</button><button data-m="night">☾ Night</button></div>
  <h4>Apple Health</h4><p>${st.health.last?'Last sync '+new Date(st.health.last).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Not synced yet'} · ${Object.keys(st.health.days).length} days stored</p><button class="sbtn" id="sh">Sync setup and status</button>
  <h4>Daily targets</h4><div class="frow"><div><p>Water</p>${stepperHTML('s-wg',s.waterGoal,'ml')}</div><div><p>Protein</p>${stepperHTML('s-pg',s.proteinGoal,'g')}</div></div>
+ <h4>Pilot mode</h4><p>Wake-up before report</p>${stepperHTML('s-wb',s.wakeBuf,'min')}<button class="sbtn" id="sdu">Duties</button>
+ <h4>Craving nudges</h4><div class="swrow"><span>Notify 15 min before danger hours</span><button class="sw ${s.nudges?'on':''}" id="snu" aria-label="Craving nudges"><i></i></button></div><p id="snh">${nudgeText()}</p>${s.nudges?'<button class="sbtn" id="snt">Send a test</button>':''}
  <h4>Quit plan</h4><button class="sbtn" id="sq">Edit quit plan</button>
  <h4>Privacy</h4><div class="swrow"><span>Face ID lock</span><button class="sw ${localLock?'on':''}" id="sl" aria-label="Face ID lock"><i></i></button></div>
  <h4>Backup</h4><p>An encrypted file you keep in iCloud Drive or Files. Do this weekly.</p><button class="sbtn" id="sx">Export backup</button><button class="sbtn" id="si">Restore from backup</button><input type="file" id="sif" accept=".json,application/json" hidden>
@@ -726,7 +800,8 @@ function openSettings(){const s=st.settings;
  <button class="sbtn" id="sdone">Done</button><p style="margin-top:12px;text-align:center">Health Tracker ${VERSION} · works offline</p>`);$('sdone').onclick=closeSheet;
  const sol=$('sol');const paint=()=>{sol.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===s.night));lens(sol,s.night)};paint();
  sol.querySelectorAll('button').forEach(b=>b.onclick=()=>{s.night=b.dataset.m;save();paint();tone(b.dataset.m==='night'?330:520,.04)});
- bindStepper('s-wg',()=>s.waterGoal,v=>{s.waterGoal=v;save()},250,1000,6000);bindStepper('s-pg',()=>s.proteinGoal,v=>{s.proteinGoal=v;save()},5,40,300);$('sh').onclick=openHealth;$('sq').onclick=()=>{closeSheet();openQuit()};$('sl').onclick=e=>{e.currentTarget.classList.toggle('on');setTimeout(toggleLock,350)};$('sx').onclick=exportBackup;$('si').onclick=()=>$('sif').click();$('sif').onchange=importBackup;
+ bindStepper('s-wg',()=>s.waterGoal,v=>{s.waterGoal=v;save()},250,1000,6000);bindStepper('s-pg',()=>s.proteinGoal,v=>{s.proteinGoal=v;save()},5,40,300);$('sh').onclick=openHealth;bindStepper('s-wb',()=>s.wakeBuf,v=>{s.wakeBuf=v;save()},15,30,240);$('sdu').onclick=dutyList;if($('snt'))$('snt').onclick=()=>api('/push/test',{method:'POST'}).then(()=>toast('Test sent')).catch(e=>toast('Failed · '+e.message));
+ $('snu').onclick=async e=>{const b=e.currentTarget;if(s.nudges){await disableNudges();b.classList.remove('on')}else if(await enableNudges()){b.classList.add('on');toast('Nudges on')}$('snh').textContent=nudgeText()};$('sq').onclick=()=>{closeSheet();openQuit()};$('sl').onclick=e=>{e.currentTarget.classList.toggle('on');setTimeout(toggleLock,350)};$('sx').onclick=exportBackup;$('si').onclick=()=>$('sif').click();$('sif').onchange=importBackup;
  hold($('se'),2200,async()=>{try{await idb.del('vault');await idb.del('lock')}catch(e){}st=DEF();location.reload()},'Erased')}
 function openHealth(){const s=st.settings;
  openSheet(`<h3>Apple Health sync</h3><p>Your Shortcut sends Health data to your own Cloudflare Worker, and this app collects it. The guide is in the repo under docs.</p>
@@ -765,6 +840,8 @@ async function boot(){
  onHomeReady=async()=>{if(localLock)await unlockFlow();
   renderHome();await libReady;Object.assign(LIB,st.custom||{});mkPlan();
   if(!st.quit){openQuit()}else{const td=dayKey();if(st.lastOpen!==td){st.lastOpen=td;save();setTimeout(morning,500)}else checkMilestones()}
+  if(new URLSearchParams(location.search).has('sos')){history.replaceState(null,'',location.pathname);setTimeout(()=>go('sos'),700)}
+  if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='sos')go('sos')});
   sync(false);setInterval(()=>sync(false),10*60000);setInterval(checkMilestones,60000)};
  initGL();setTimeout(()=>lens(document.querySelector('.tab')),300);document.fonts&&document.fonts.ready.then(()=>lens(document.querySelector('.tab')));
  if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update();addEventListener('visibilitychange',()=>{if(!document.hidden)r.update()})}).catch(()=>{});
