@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.4.0';
+const VERSION='1.5.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -23,9 +23,9 @@ let KEY=null,mem=false;
 async function deviceKey(){let k=await idb.get('key');if(!k){k=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);await idb.put('key',k)}return k}
 async function seal(key,obj){const iv=crypto.getRandomValues(new Uint8Array(12));return {iv,ct:new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,te.encode(JSON.stringify(obj))))}}
 async function open_(key,b){return JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.iv},key,b.ct)))}
-const DEF=()=>({v:1,name:'Sahil',age:33,quit:null,smokes:[],cravings:[],health:{days:{},last:0},intake:{water:{},caf:[]},
+const DEF=()=>({v:1,name:'Sahil',age:33,quit:null,smokes:[],cravings:[],health:{days:{},last:0},intake:{water:{},caf:[]},journal:{},body:{},
  workouts:{rotation:['Push','Pull','Legs'],target:4,plans:null,sessions:[],draft:null},habits:null,seen:[],
- settings:{night:'auto',worker:'',token:'',waterGoal:3000,proteinGoal:130},outbox:[],lastOpen:''});
+ settings:{night:'auto',worker:'',token:'',waterGoal:3000,proteinGoal:130,bar:20},outbox:[],lastOpen:''});
 let st=DEF();
 let saveT=0;function save(){clearTimeout(saveT);saveT=setTimeout(saveNow,250)}
 async function saveNow(){if(mem||!KEY)return;try{await idb.put('vault',await seal(KEY,st))}catch(e){console.error(e)}}
@@ -307,7 +307,8 @@ function openTrigger(entry){openSheet(`<h3>What set it off?</h3><p>Knowing your 
 const TRIG=['Coffee','Stress','Driving','Social','Boredom','After a meal','Layover','Alcohol'];
 
 /* ================= Apple Health: scores and sync ================= */
-function scores(){const ks=Object.keys(st.health.days).sort();if(!ks.length)return null;const last=ks[ks.length-1],d=st.health.days[last];
+function scores(){const ks=Object.keys(st.health.days).sort();if(!ks.length)return null;return scoreDay(ks[ks.length-1])}
+function scoreDay(last){const ks=Object.keys(st.health.days).sort(),d=st.health.days[last];if(!d)return null;
  const base=ks.filter(k=>k<last).slice(-30).map(k=>st.health.days[k]);
  const med=a=>{const b=[...a].sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
  const z=(key,val)=>{const xs=base.map(b=>b[key]).filter(x=>x!=null&&!isNaN(x));if(xs.length<3||val==null)return 0;const m=med(xs),mad=med(xs.map(x=>Math.abs(x-m)))*1.4826||Math.max(1,Math.abs(m)*.05);return Math.max(-2.5,Math.min(2.5,(val-m)/mad))};
@@ -373,6 +374,82 @@ function editHabits(){const H=ensureHabits();const draw=()=>{openSheet(`<h3>Dail
   sheet.querySelectorAll('.opt button').forEach(b=>b.onclick=()=>{H.items.splice(+b.dataset.i,1);save();draw()});
   $('hadd').onclick=()=>{const n=$('hn').value.trim();if(!n)return;H.items.push({id:'h'+Date.now(),n});save();draw()};$('hdone').onclick=()=>{closeSheet();renderHome()}};draw()}
 
+
+/* ================= plates, past sessions ================= */
+function plateText(w){const bar=st.settings.bar||20;let side=(w-bar)/2;if(side<=0)return `Empty ${bar} kg bar`;const out=[];for(const p of [25,20,15,10,5,2.5,1.25]){while(side>=p-1e-6){out.push(p);side-=p}}return 'Each side: '+out.join(' + ')+(side>0.01?` (+${side.toFixed(2)} kg off)`:'')}
+const fmtDay=d=>new Date(d+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+function dayDetail(d){const ss=st.workouts.sessions.filter(x=>x.d===d);if(d>dayKey())return;
+ if(!ss.length){openSheet(`<h3>${fmtDay(d)}</h3><p>No session logged. Trained and forgot to log? Add it here.</p><div class="chips" id="pt">${['Push','Pull','Legs','Cardio'].map(t=>`<button data-t="${t}">${t}</button>`).join('')}</div><button class="sbtn" id="stc">Close</button>`);
+  sheet.querySelectorAll('#pt button').forEach(b=>b.onclick=()=>editSession(d,null,b.dataset.t));$('stc').onclick=closeSheet;return}
+ const s=ss[0];openSheet(`<h3>${s.day} · ${fmtDay(d)}</h3>`+s.ex.map(e=>`<h4>${esc(e.nm)}</h4><p class="num">${e.sets.map(([w,r,rir])=>(w?w+' kg × ':'')+r+(rir!=null?` (${rir} left)`:'')).join(' · ')}</p>`).join('')+`<button class="sbtn" id="sed">Edit session</button><button class="hold" id="sdel"><span>Hold to delete session</span></button><button class="sbtn" id="stc">Close</button>`);
+ $('sed').onclick=()=>editSession(d,s,s.day);$('stc').onclick=closeSheet;
+ hold($('sdel'),1000,()=>{st.workouts.sessions=st.workouts.sessions.filter(x=>x!==s);save();setTimeout(()=>{closeSheet();renderTrain()},600)},'Deleted')}
+function editSession(d,sess,type){let rows=sess?sess.ex.map(e=>({id:e.id,nm:e.nm,w:e.sets[0]?e.sets[0][0]:0,r:e.sets[0]?e.sets[0][1]:8,n:e.sets.length})):(st.workouts.plans[type]||[]).map(p=>{const it=mkItem(p);return {id:p.id,nm:p.nm,w:it.w0,r:it.reps,n:p.sets}});
+ const draw=()=>{openSheet(`<h3>${sess?'Edit':'Log'} ${type} · ${fmtDay(d)}</h3><p>Weight × reps × sets. Set sets to 0 to leave an exercise out.</p>${rows.map((x,i)=>`<div class="pe"><b>${esc(x.nm)}</b><div class="pe3"><label>kg<input class="field" inputmode="decimal" data-i="${i}" data-k="w" value="${x.w}"></label><label>reps<input class="field" inputmode="numeric" data-i="${i}" data-k="r" value="${x.r}"></label><label>sets<input class="field" inputmode="numeric" data-i="${i}" data-k="n" value="${x.n}"></label></div></div>`).join('')}
+  <button class="sbtn" id="padd">+ Add exercise</button><button class="sbtn pri" id="psave">Save session</button>`);
+  sheet.querySelectorAll('.pe input').forEach(inp=>inp.oninput=()=>{rows[+inp.dataset.i][inp.dataset.k]=+inp.value||0});
+  $('padd').onclick=()=>{closeSheet();spotlight(p=>{rows.push({id:p.id,nm:p.nm,w:0,r:10,n:3});draw()})};
+  $('psave').onclick=()=>{const ex=rows.filter(x=>x.n>0).map(x=>({id:x.id,nm:x.nm,sets:Array.from({length:x.n},()=>[x.w,x.r,null])}));if(!ex.length){toast('Add at least one set');return}
+   if(sess){sess.ex=ex}else st.workouts.sessions.push({d,day:type,ex});st.workouts.sessions.sort((a,b)=>a.d<b.d?-1:1);save();closeSheet();toast('Session saved');renderTrain()}};draw()}
+
+/* ================= check-in: weight and mood ================= */
+const MOODS=['Rough','Low','Okay','Good','Great'];
+function lastWeight(){const ks=Object.keys(st.body).sort();for(let i=ks.length-1;i>=0;i--)if(st.body[ks[i]].kg)return st.body[ks[i]].kg;return 75}
+let ckW=null,ckM=null;
+function checkinCard(){const t=st.body[dayKey()]||{};ckW=t.kg||lastWeight();ckM=t.mood??null;const ks=Object.keys(st.body).sort().filter(k=>st.body[k].kg);
+ return card('body',`<h2>Check-in <span>${t.kg||t.mood!=null?'saved today ✓':'today'}</span></h2><div class="frow" style="margin-top:10px"><div>${stepperHTML('ckw',ckW.toFixed(1),'kg')}</div><div class="cknote">${ks.length>=2?weightTrend(ks):'Weigh in the morning, after the bathroom, for a steady trend.'}</div></div>
+ <p class="note">Mood</p><div class="dsel" id="ckm">${MOODS.map((m,i)=>`<button data-i="${i}" class="${ckM===i?'on':''}">${m}</button>`).join('')}</div>
+ ${ks.length>=2?'<svg class="fig" id="wfig"></svg>':''}<button class="cta" id="cksave">Save check-in</button>`)}
+function weightTrend(ks){const a=st.body[ks[Math.max(0,ks.length-8)]].kg,b=st.body[ks[ks.length-1]].kg,dlt=b-a;return `${dlt>0?'+':''}${dlt.toFixed(1)} kg over ${Math.min(7,ks.length-1)} weigh-ins`}
+function drawWeight(){const ks=Object.keys(st.body).sort().filter(k=>st.body[k].kg).slice(-60);if(ks.length<2||!$('wfig'))return;const vs=ks.map(k=>st.body[k].kg),mn=Math.min(...vs)-.5,mx=Math.max(...vs)+.5,t0=new Date(ks[0]).getTime(),t1=Math.max(new Date(ks[ks.length-1]).getTime(),t0+D);
+ figure($('wfig'),(W,Hh)=>{const X=k=>4+(new Date(k).getTime()-t0)/(t1-t0)*(W-8),Y=v=>(1-(v-mn)/(mx-mn))*(Hh-18)+6;let qd='';
+  if(st.quit){const qx=4+(st.quit.date-t0)/(t1-t0)*(W-8);if(qx>4&&qx<W-4)qd=`<line x1="${qx}" x2="${qx}" y1="0" y2="${Hh-14}" stroke="#f2c27b" stroke-dasharray="3 3"/><text x="${qx+4}" y="10" fill="#f2c27b" font-size="10">quit day</text>`}
+  return qd+`<path d="${ks.map((k,i)=>(i?'L':'M')+X(k).toFixed(1)+' '+Y(vs[i]).toFixed(1)).join(' ')}" fill="none" stroke="#a6dcb6" stroke-width="2"/><text x="4" y="${Hh-2}" fill="rgba(246,243,236,.6)" font-size="10">${vs[0]} kg</text><text x="${W-4}" y="${Hh-2}" text-anchor="end" fill="#f6f3ec" font-size="10">${vs[vs.length-1]} kg</text>`})}
+
+/* ================= journal and what moves your numbers ================= */
+const TAGS=['Late coffee','Alcohol','Night flight','Early report','Long duty','Ate late','Stressed','Screens in bed','Meditated','Sauna or stretch'];
+function journalCard(){const td=st.journal[dayKey()]||[];return card('jr',`<h2>Journal <span>tag today, see what changes tomorrow</span></h2><div class="chips" id="jr">${TAGS.map(t=>`<button class="${td.includes(t)?'on':''}">${t}</button>`).join('')}</div>`)}
+function autoTags(k){const t=[];if(st.smokes.some(x=>dayKey(new Date(x.t))===k))t.push('Smoked');if(st.intake.caf.some(c=>dayKey(new Date(c.t))===k&&new Date(c.t).getHours()>=14))t.push('Coffee after 2 pm');if(st.workouts.sessions.some(s=>s.d===k))t.push('Trained');if(((st.intake.protein||{})[k]||0)>=st.settings.proteinGoal)t.push('Hit protein');return t}
+function nextKey(k){return dayKey(new Date(new Date(k+'T12:00').getTime()+D))}
+function insights(){const out=[];const days=Object.keys(st.health.days).sort();if(days.length<6)return out;
+ const val=k=>{const sd=scoreDay(k);if(sd&&sd.recovery!=null)return ['recovery',sd.recovery];const d=st.health.days[k];return d&&d.hrv!=null?['HRV',d.hrv]:null};
+ const rows=days.map(k=>{const prev=dayKey(new Date(new Date(k+'T12:00').getTime()-D));return {k,v:val(k),tags:[...(st.journal[prev]||[]),...autoTags(prev)]}}).filter(r=>r.v);
+ const allTags=new Set(rows.flatMap(r=>r.tags));
+ for(const t of allTags){const A=rows.filter(r=>r.tags.includes(t)),B=rows.filter(r=>!r.tags.includes(t));if(A.length<3||B.length<3)continue;const unit=A[0].v[0];
+  const m=a=>a.reduce((x,r)=>x+r.v[1],0)/a.length,dlt=m(A)-m(B);if(Math.abs(dlt)<(unit==='HRV'?2:4))continue;
+  out.push({t,dlt,n:A.length,txt:`After ${t.toLowerCase()}, your ${unit} averages ${Math.abs(Math.round(dlt))}${unit==='HRV'?' ms':' points'} ${dlt<0?'lower':'higher'} the next morning (${A.length} days).`})}
+ out.sort((a,b)=>Math.abs(b.dlt)-Math.abs(a.dlt));
+ if(st.quit&&Date.now()>st.quit.date){const pre=days.filter(k=>new Date(k).getTime()<st.quit.date).map(k=>st.health.days[k].rhr).filter(Boolean),post=days.filter(k=>new Date(k).getTime()>=st.quit.date).map(k=>st.health.days[k].rhr).filter(Boolean);
+  if(pre.length>=3&&post.length>=3){const a=pre.reduce((x,y)=>x+y,0)/pre.length,b=post.reduce((x,y)=>x+y,0)/post.length;out.unshift({txt:`Resting heart rate is ${Math.abs(a-b).toFixed(1)} bpm ${b<a?'lower':'higher'} since your quit day.`})}}
+ return out.slice(0,4)}
+function whyCard(){const ins=insights();return card('why',`<h2>What moves your numbers</h2>${ins.length?ins.map(x=>`<div class="tip">${esc(x.txt)}</div>`).join(''):'<p class="note">Tag your days in the journal. Once there are a few tagged and untagged days with Health data, this shows what actually changes your recovery. Smoking, late coffee, training and protein are tagged for you.</p>'}`)}
+
+/* ================= weekly recap ================= */
+function weekStats(){const ws=weekStart(),we=new Date(+ws+7*D),inW=t=>t>=+ws&&t<+we;const ss=sessIn(ws,we),q=quitStats();
+ const rec=[];for(let i=0;i<7;i++){const sd=scoreDay(dayKey(new Date(+ws+i*D)));if(sd&&sd.recovery!=null)rec.push(sd.recovery)}
+ let pdays=0,sdone=0,stot=0;const H=ensureHabits();for(let i=0;i<7;i++){const k=dayKey(new Date(+ws+i*D));if(k>dayKey())break;if(((st.intake.protein||{})[k]||0)>=st.settings.proteinGoal)pdays++;H.items.forEach(it=>{stot++;if((H.log[k]||[]).includes(it.id))sdone++})}
+ return {from:ws,sessions:ss.length,target:st.workouts.target,vol:ss.reduce((a,s)=>a+s.ex.reduce((b,e)=>b+e.sets.reduce((c,[w,r])=>c+w*r,0),0),0),rec:rec.length?Math.round(rec.reduce((a,b)=>a+b,0)/rec.length):null,
+  cig:st.smokes.filter(x=>inW(x.t)).length,beaten:st.cravings.filter(x=>inW(x.t)&&x.beaten).length,free:q&&!q.pre?Math.floor(q.freeDays):null,pdays,stack:stot?Math.round(sdone/stot*100):0}}
+function recapCard(){const w=weekStats();return card('recap',`<h2>This week <span>from ${w.from.toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</span></h2><div class="stats num" style="margin-top:6px">
+ <div>Sessions<b>${w.sessions} / ${w.target}</b></div><div>Avg recovery<b>${w.rec??'–'}${w.rec!=null?'%':''}</b></div><div>${w.free!=null?'Smoke-free':'Cigarettes'}<b>${w.free!=null?w.free+' days':w.cig}</b></div><div>Cravings beaten<b>${w.beaten}</b></div><div>Protein days<b>${w.pdays}</b></div><div>Daily stack<b>${w.stack}%</b></div></div><button class="cta" id="share">Share recap</button>`)}
+async function shareRecap(){const w=weekStats(),c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d'),im=IMG.clear;
+ if(im){const s=Math.max(1080/im.naturalWidth,1350/im.naturalHeight);x.drawImage(im,(1080-im.naturalWidth*s)/2,(1350-im.naturalHeight*s)/2,im.naturalWidth*s,im.naturalHeight*s)}else{x.fillStyle='#1b2024';x.fillRect(0,0,1080,1350)}
+ const g=x.createLinearGradient(0,0,0,1350);g.addColorStop(0,'rgba(0,0,0,.15)');g.addColorStop(.45,'rgba(0,0,0,.35)');g.addColorStop(1,'rgba(0,0,0,.8)');x.fillStyle=g;x.fillRect(0,0,1080,1350);
+ x.fillStyle='#f6f3ec';x.font='500 44px "Inter Tight",sans-serif';x.fillText('My week',80,640);x.font='300 30px "Inter Tight",sans-serif';x.fillStyle='rgba(246,243,236,.75)';x.fillText('from '+w.from.toLocaleDateString('en-GB',{day:'numeric',month:'long'}),80,690);
+ const items=[[w.free!=null?w.free+'':w.cig+'',w.free!=null?'days smoke-free':'cigarettes'],[w.sessions+' / '+w.target,'sessions'],[w.rec!=null?w.rec+'%':'–','avg recovery'],[w.beaten+'','cravings beaten']];
+ items.forEach(([v,l],i)=>{const cx=80+(i%2)*470,cy=830+Math.floor(i/2)*230;x.fillStyle=i===0?'#f2c27b':'#f6f3ec';x.font='300 120px "Inter Tight",sans-serif';x.fillText(v,cx,cy);x.fillStyle='rgba(246,243,236,.75)';x.font='400 32px "Inter Tight",sans-serif';x.fillText(l,cx,cy+50)});
+ const blob=await new Promise(r=>c.toBlob(r,'image/png')),file=new File([blob],`week-${dayKey(w.from)}.png`,{type:'image/png'});
+ try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.appendChild(a);a.click();a.remove()}
+
+function bindHomeExtras(){
+ bindStepper('ckw',()=>ckW,v=>{ckW=v},.1,30,250);
+ const m=$('ckm');if(m){setTimeout(()=>lens(m),0);m.querySelectorAll('button').forEach(b=>b.onclick=()=>{ckM=+b.dataset.i;m.querySelectorAll('button').forEach(y=>y.classList.toggle('on',y===b));lens(m);tone(500+ckM*40,.03)})}
+ if($('cksave'))$('cksave').onclick=e=>{const k=dayKey(),prev=st.body[k]||{};st.body[k]={kg:+(+ckW).toFixed(1),mood:ckM};save();if(prev.kg!==st.body[k].kg)outbox({type:'weight',kg:st.body[k].kg});e.target.classList.add('ok');e.target.textContent='Saved';tone(660);setTimeout(renderHome,700)};
+ drawWeight();
+ const jr=$('jr');if(jr)jr.querySelectorAll('button').forEach(b=>b.onclick=()=>{const k=dayKey(),a=st.journal[k]=st.journal[k]||[],t=b.textContent,i=a.indexOf(t);if(i>=0)a.splice(i,1);else a.push(t);b.classList.toggle('on');tone(540,.03);save()});
+ if($('share'))$('share').onclick=shareRecap}
+
 /* ================= home ================= */
 function card(id,html,cls=''){return `<div class="card glass ${cls}" data-r="24" data-id="${id}">${html}</div>`}
 function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
@@ -390,6 +467,7 @@ function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
   h+=`<div class="row2">${card('load',`<h2>Load</h2><div class="big num">${sc.load}<small> /21</small></div><div class="bar"><i style="width:${sc.load/21*100}%"></i></div><p class="note">${sc.recovery!=null?verdict(sc.recovery)[1].replace('Load target today','Target'):'From workouts and energy'}</p>`)}
   ${card('sleep',`<h2>Sleep</h2><div class="big num">${sc.sleepScore??'–'}<small>%</small></div><div class="bar"><i style="width:${sc.sleepScore||0}%;background:var(--good)"></i></div><p class="note">Need about 8h</p>`)}</div>`}
  else h+=card('connect',`<h2>Apple Health</h2><p style="margin-top:6px">Sync resting heart rate, HRV, sleep and workouts to unlock recovery, load and sleep scores.</p><button class="cta" id="gohealth" data-keep>Set up sync</button>`);
+ h+=recapCard();
  if(!q){const td=dayKey(),n=st.smokes.filter(x=>dayKey(new Date(x.t))===td).length,wk=Array.from({length:7},(_,i)=>{const k=dayKey(new Date(Date.now()-(6-i)*D));return st.smokes.filter(x=>dayKey(new Date(x.t))===k).length}),mx=Math.max(1,...wk);
   h+=card('quit',`<h2>Smoking <span>no quit day yet</span></h2><div class="big num">${n}<small> today</small></div><div class="wkb">${wk.map((v,i)=>`<i style="height:${Math.max(3,v/mx*36)}px" class="${i===6?'t':''}"></i>`).join('')}</div><p class="note">Last 7 days · ${wk.reduce((a,b)=>a+b,0)} cigarettes</p><button class="hold" id="hsmoke"><span>Hold to log a cigarette</span></button><button class="cta" id="goquit">Set quit day</button>`)}
  else if(q.pre)h+=card('quit',`<h2>Cutting down <span>quit day in ${dur(q.countdown)}</span></h2><div class="big num">${q.today}<small> / ${q.target} today</small></div><div class="bar"><i style="width:${Math.min(100,q.target?q.today/q.target*100:100)}%;background:${q.today>q.target?'var(--bad)':'var(--gold)'}"></i></div>
@@ -401,6 +479,7 @@ function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
   <div class="mrow" style="margin-top:14px"><span>Protein</span><div class="bar"><i style="width:${Math.min(100,proteinToday()/st.settings.proteinGoal*100)}%;background:#e3a86b"></i></div><b class="num" style="width:auto">${nf(proteinToday())}/${st.settings.proteinGoal} g</b></div><div class="chips" id="pro">${[10,20,30].map(g=>`<button data-g="${g}">+${g} g</button>`).join('')}<button data-g="-10">−10</button></div><p class="note" style="margin-top:12px">Caffeine</p><div class="chips" id="caf" style="margin-top:6px">${[['Espresso',64],['Coffee',95],['Tea',47],['Cola',34]].map(([n,mg])=>`<button data-mg="${mg}">${n} · ${mg}</button>`).join('')}</div><p class="note">${esc(cafLine())}</p>`);
  {const H=ensureHabits(),td=H.log[dayKey()]=H.log[dayKey()]||[];const sd=st.health.days[dayKey()];if(sd&&sd.steps>=8000&&H.items.some(i=>i.id==='steps')&&!td.includes('steps'))td.push('steps');
   h+=card('stack',`<h2>Daily stack <span>${H.items.filter(i=>td.includes(i.id)).length} of ${H.items.length} today</span></h2><div class="hab">${H.items.map(it=>{const k=habitStreak(it.id);return `<button class="hb ${td.includes(it.id)?'on':''}" data-id="${esc(it.id)}"><i></i><span>${esc(it.n)}</span><em>${k>1?k+' day streak':''}</em></button>`}).join('')}</div><button class="cta" id="habedit">Edit stack</button>`)}
+ h+=checkinCard()+journalCard()+whyCard();
  const ev=[...st.cravings,...st.smokes].filter(x=>Date.now()-x.t<30*D);
  h+=card('ins',`<h2>Danger hours <span>last 30 days</span></h2>${ev.length>=1?`<svg class="fig" id="dh"></svg><p class="note" id="dhs"></p>`:'<p class="note">Log cravings with SOS, and any cigarettes, to see when they hit hardest.</p>'}`);
  const ks=Object.keys(st.health.days).sort().slice(-14).filter(k=>st.health.days[k].rhr);
@@ -414,6 +493,7 @@ function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
  $('caf').querySelectorAll('button').forEach(b=>b.onclick=()=>{const mg=+b.dataset.mg;st.intake.caf.push({t:Date.now(),mg});outbox({type:'caffeine',mg});save();b.classList.add('on');tone(600,.04);setTimeout(()=>renderHome(),350)});
  $('pro').querySelectorAll('button').forEach(b=>b.onclick=()=>{addProtein(+b.dataset.g);tone(560,.03);renderHome()});
  $('dash').querySelectorAll('.hb').forEach(b=>b.onclick=()=>{toggleHabit(b.dataset.id);b.classList.toggle('on');setTimeout(renderHome,450)});$('habedit').onclick=editHabits;
+ bindHomeExtras();
  if(ev.length>=1)drawDanger(ev);if(ks.length>=3)drawHr(ks);
  renderJourney();refreshGlass();measure()}
 function countTo(el,v){const from=+el.dataset.v||0,t0=performance.now();el.dataset.v=v;const tick=()=>{const k=Math.min((performance.now()-t0)/1200,1),e=1-Math.pow(1-k,3);el.textContent=Math.round(from+(v-from)*e);if(k<1)requestAnimationFrame(tick)};tick()}
@@ -445,9 +525,9 @@ function suggestType(){const W=st.workouts,rot=(W.rotation&&W.rotation.length?W.
 function lastFor(id){const ss=st.workouts.sessions;for(let i=ss.length-1;i>=0;i--){const e=ss[i].ex.find(x=>x.id===id);if(e&&e.sets.length)return e}return null}
 const START={barbell:20,dumbbell:10,cable:20,machine:20,kettlebell:12,band:0,bodyweight:0,other:10};
 function mkItem(p){const L=lastFor(p.id),eq=LIB[p.id]?LIB[p.id].equipment:'other';
- const lw=L?Math.max(...L.sets.map(s=>s[0])):p.id==='zone2'?0:(START[eq]??10);const last=L?L.sets.filter(s=>s[0]===lw).map(s=>s[1]):[];
- const [lo,hi]=String(p.rg||'8-12').split('-').map(Number);const hit=hi&&p.id!=='zone2'&&last.length>=p.sets&&last.every(r=>r>=hi),miss=lo&&p.id!=='zone2'&&last.filter(r=>r<lo).length>=2;
- return {id:p.id,nm:p.nm,sets:p.sets,rg:p.rg,w0:lw,w:hit?lw+2.5:lw,last,reps:lo||last[0]||10,done:[],sug:hit?`All sets hit ${hi} last time · weight up 2.5 kg`:miss?`Missed ${lo} reps last time · same weight, own the reps`:(!L&&p.id!=='zone2'?'First time · set your working weight, then log':'')}}
+ const lw=L?Math.max(...L.sets.map(s=>s[0])):p.id==='zone2'?0:(START[eq]??10);const ls=L?L.sets.filter(s=>s[0]===lw):[],last=ls.map(s=>s[1]),rirs=ls.map(s=>s[2]).filter(v=>v!=null);
+ const [lo,hi]=String(p.rg||'8-12').split('-').map(Number);const top=hi&&p.id!=='zone2'&&last.length>=p.sets&&last.every(r=>r>=hi),grind=top&&rirs.length&&rirs.every(v=>v===0),hit=top&&!grind,miss=lo&&p.id!=='zone2'&&last.filter(r=>r<lo).length>=2;
+ return {id:p.id,nm:p.nm,sets:p.sets,rg:p.rg,w0:lw,w:hit?lw+2.5:lw,last,reps:lo||last[0]||10,done:[],sug:hit?`All sets hit ${hi} last time · weight up 2.5 kg`:grind?`Hit ${hi} but at your limit · same weight, keep a rep in reserve`:miss?`Missed ${lo} reps last time · same weight, own the reps`:(!L&&p.id!=='zone2'?'First time · set your working weight, then log':'')}}
 function mkPlan(){ensurePlans();const W=st.workouts;if(!selType)selType=suggestType();const day=selType;
  if(W.draft&&W.draft.v===3&&W.draft.d===dayKey()&&W.draft.day===day){plan=W.draft.plan;hotel=!!W.draft.hotel;return}
  plan=(W.plans[day]||[]).map(mkItem);if(hotel)applyHotel()}
@@ -462,7 +542,7 @@ function renderTrain(){ensurePlans();const W=st.workouts;if(!selType)selType=sug
  $('tsub').textContent=d==='Rest'?'Recovery counts as training. Walk, stretch, sleep.':`${plan.length} exercises · about ${Math.round(plan.reduce((a,x)=>a+(x.id==='zone2'?25:x.sets*2.6),0)/5)*5} min`+(d===sug?' · next in your rotation':'');
  const wd=weekDays(),done=wd.filter(x=>x.s.length).length;
  $('week').innerHTML=wd.map((x,i)=>`<button class="${x.d===dayKey()?'on':''} ${x.s.length?'dn':''}" data-i="${i}">${'MTWTFSS'[i]}<b>${x.s.length?x.s[0].day:x.d>dayKey()?'·':x.d===dayKey()?'Today':'Rest'}</b></button>`).join('');
- $('week').querySelectorAll('button').forEach(b=>b.onclick=()=>{const x=wd[+b.dataset.i];if(x.s.length){const s=x.s[0];openSheet(`<h3>${s.day} · ${new Date(s.d+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</h3>`+s.ex.map(e=>`<h4>${esc(e.nm)}</h4><p class="num">${e.sets.map(([w,r])=>(w?w+' kg × ':'')+r).join(' · ')}</p>`).join('')+`<button class="sbtn" id="stc">Close</button>`);$('stc').onclick=closeSheet}});
+ $('week').querySelectorAll('button').forEach(b=>b.onclick=()=>dayDetail(wd[+b.dataset.i].d));
  $('pick').innerHTML=['Push','Pull','Legs','Cardio','Rest'].map(t=>`<button class="${t===d?'on':''}" data-t="${t}">${t}${t===sug&&t!==d?' ·':''}</button>`).join('');lens($('pick'));
  $('pick').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(b.dataset.t===selType)return;selType=b.dataset.t;openIdx=-1;if(st.workouts.draft&&st.workouts.draft.d===dayKey()&&!plan.some(x=>x.done.length))st.workouts.draft=null;mkPlan();tone(520,.03);renderTrain()});
  const gs={};Object.keys(GROUPS).forEach(k=>{let dd=99;const ss=W.sessions;for(let i=ss.length-1;i>=0;i--){if(ss[i].ex.some(e=>{const L=LIB[e.id];return L&&L.primary_muscles.some(m=>M2G[m]===k)})){dd=Math.round((new Date(dayKey())-new Date(ss[i].d))/D);break}}gs[k]=dd});
@@ -473,7 +553,7 @@ function renderTrain(){ensurePlans();const W=st.workouts;if(!selType)selType=sug
   <div class="sl glass" data-r="22"><div class="exh"><div class="nm">${esc(x.nm)}<small class="num">${x.sets} × ${esc(x.rg)}${x.id==='zone2'?' min':''}${wt(x)?' · '+wt(x):''}${x.last.length?' · last '+x.last.join(', '):''}</small></div><div class="hdl" aria-label="Reorder">≡</div></div>
   <div class="dots">${Array.from({length:x.sets},(_,k)=>`<i class="${k<x.done.length?'d':''}"></i>`).join('')}</div>${x.sug?`<div class="sug">${esc(x.sug)}</div>`:''}
   <div class="edit"><div class="stp">${x.id==='zone2'?'<div class="stepper"><b class="num">Zone 2<small>heart rate easy</small></b></div>':stepperHTML('sw'+i,x.w,'kg')}${stepperHTML('sr'+i,x.reps,x.id==='zone2'?'min':'reps')}</div>
-  <button class="logb" data-a="log">Log set ${Math.min(x.done.length+1,x.sets)} of ${x.sets}</button><svg class="mini" id="hist${i}"></svg><div class="chips"><button data-a="set+">+ set</button><button data-a="set-">− set</button><button data-a="del">Remove</button></div></div></div></div>`).join('')
+  ${x.id==='zone2'?'':`<p class="note">Reps left in the tank</p><div class="dsel rir" id="rir${i}">${[0,1,2,3,4].map(v=>`<button data-v="${v}" class="${(x.rir??2)===v?'on':''}">${v===4?'4+':v}</button>`).join('')}</div>`}${LIB[x.id]&&LIB[x.id].equipment==='barbell'?`<p class="note" id="pl${i}">${plateText(x.w)}</p>`:''}<button class="logb" data-a="log">Log set ${Math.min(x.done.length+1,x.sets)} of ${x.sets}</button><svg class="mini" id="hist${i}"></svg><div class="chips"><button data-a="set+">+ set</button><button data-a="set-">− set</button><button data-a="del">Remove</button></div></div></div></div>`).join('')
   :`<div class="exr"><div class="sl glass" data-r="22"><div class="nm">Rest day. Keep load low today. A 30-minute walk counts.</div></div></div>`;
  $('exl').querySelectorAll('.exr[data-i]').forEach(bindRow);renderStack();
  if(openIdx>=0){const r=$('exl').children[openIdx];if(r){r.classList.add('open');drawHist(openIdx)}}
@@ -482,12 +562,13 @@ function drawHist(i){const x=plan[i],ss=st.workouts.sessions.map(s=>s.ex.find(e=
  if(ss.length<2){svg.outerHTML='<p class="note">History appears after two sessions.</p>';return}
  const vs=ss.map(e=>Math.max(...e.sets.map(([w,r])=>w*(1+r/30))));const mn=Math.min(...vs),mx=Math.max(...vs)+.01;
  figure(svg,(W,Hh)=>{const pts=vs.map((v,k)=>[k/(vs.length-1)*(W-8)+4,(1-(v-mn)/(mx-mn))*(Hh-16)+6]);return `<path d="${pts.map((p,k)=>(k?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ')}" fill="none" stroke="#f2c27b" stroke-width="2"/><text x="4" y="${Hh-1}" fill="rgba(246,243,236,.6)" font-size="10">Estimated 1-rep max · ${Math.round(vs[0])} → ${Math.round(vs[vs.length-1])} kg</text>`})}
-function logSet(i){const x=plan[i];if(x.done.length<x.sets){x.done.push({w:x.w,r:x.reps});tone(520+x.done.length*60,.04);if(x.id!=='zone2'){const L=LIB[x.id];startRest(L&&L.type==='compound'?120:75)}}saveDraft();renderTrain()}
+function logSet(i){const x=plan[i];if(x.done.length<x.sets){x.done.push({w:x.w,r:x.reps,rir:x.rir??2});tone(520+x.done.length*60,.04);if(x.id!=='zone2'){const L=LIB[x.id];startRest(L&&L.type==='compound'?120:75)}}saveDraft();renderTrain()}
 let RT={end:0,iv:0};
 function startRest(sec){RT.end=Date.now()+sec*1000;const el=$('rest');el.classList.add('on');refreshGlass();clearInterval(RT.iv);RT.iv=setInterval(tickRest,250);tickRest()}
 function tickRest(){const left=Math.ceil((RT.end-Date.now())/1000),el=$('rest');if(left<=0){clearInterval(RT.iv);el.classList.remove('on');refreshGlass();chord();toast('Rest done · next set');return}$('rt').textContent=Math.floor(left/60)+':'+pad(left%60)}
 function bindRow(row){const i=+row.dataset.i,sl=row.querySelector('.sl'),un=row.querySelector('.under');let sx=0,sy=0,dx=0,mode='';const x=plan[i];
- bindStepper('sw'+i,()=>x.w,v=>{x.w=v;saveDraft()},2.5,0,500);bindStepper('sr'+i,()=>x.reps,v=>{x.reps=v;saveDraft()},1,1,300);
+ bindStepper('sw'+i,()=>x.w,v=>{x.w=v;saveDraft();const pl=$('pl'+i);if(pl)pl.textContent=plateText(v)},2.5,0,500);
+ const rg=$('rir'+i);if(rg){setTimeout(()=>lens(rg),0);rg.querySelectorAll('button').forEach(b=>b.onclick=ev=>{ev.stopPropagation();x.rir=+b.dataset.v;rg.querySelectorAll('button').forEach(y=>y.classList.toggle('on',y===b));lens(rg);saveDraft()})}bindStepper('sr'+i,()=>x.reps,v=>{x.reps=v;saveDraft()},1,1,300);
  row.querySelectorAll('[data-a]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const a=b.dataset.a;
   if(a==='log')logSet(i);else if(a==='set+'){x.sets++;saveDraft();renderTrain()}else if(a==='set-'){x.sets=Math.max(1,x.sets-1);saveDraft();renderTrain()}else if(a==='del'){plan.splice(i,1);openIdx=-1;saveDraft();renderTrain()}});
  let st0=0;sl.addEventListener('pointerdown',ev=>{if(ev.target.closest('.hdl,button,.stepper'))return;sx=ev.clientX;sy=ev.clientY;dx=0;mode='p';st0=scroller.scrollTop});
@@ -527,7 +608,7 @@ $('tpl').onclick=()=>{const W=st.workouts,day=selType;let tg=W.target;
  if($('savetpl'))$('savetpl').onclick=e=>{W.plans[day]=plan.map(x=>({id:x.id,nm:x.nm,sets:x.sets,rg:x.rg}));save();e.target.classList.add('ok');e.target.textContent='Saved';tone(660)};
  $('resettpl').onclick=e=>{W.plans=null;ensurePlans();save();e.target.classList.add('ok');e.target.textContent='Restored'};$('tdone').onclick=closeSheet};
 hold($('finish'),1000,finishWorkout,'Workout saved');
-function finishWorkout(){const ex=plan.filter(x=>x.done.length).map(x=>({id:x.id,nm:x.nm,sets:x.done.map(s=>[s.w,s.r])}));
+function finishWorkout(){const ex=plan.filter(x=>x.done.length).map(x=>({id:x.id,nm:x.nm,sets:x.done.map(s=>[s.w,s.r,s.rir])}));
  if(!ex.length){toast('Log at least one set first');return}
  let pr=null;plan.forEach(x=>{if(x.id==='zone2'||!x.last.length)return;const ml=Math.max(...x.last);x.done.forEach(d=>{const g=d.w>x.w0?['w',d.w-x.w0]:d.w===x.w0&&d.r>ml?['r',d.r-ml]:null;if(g&&(!pr||d.w>pr.d.w))pr={x,d,g}})});
  const sess={d:dayKey(),day:selType,ex};st.workouts.sessions.push(sess);st.workouts.draft=null;save();
