@@ -23,7 +23,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .num{font-variant-numeric:tabular-nums}
 .glass{background:rgba(18,20,22,.45);-webkit-backdrop-filter:blur(22px) saturate(1.3);backdrop-filter:blur(22px) saturate(1.3);border:1px solid var(--line)}
 .gl .glass{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-color:transparent}
-.gl .glass[data-fix]{background:rgba(14,16,18,.22);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px)}
+.gl .glass[data-fix]{background:rgba(14,16,18,.3);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.gl .sheet.glass,.gl .panel.glass,.gl .spres.glass{background:rgba(14,16,18,.42)}
 .view{display:none}.view.on{display:block}
 #gl{position:fixed;top:0;left:0;width:100%;height:100vh;height:100lvh;display:block;z-index:0}
 .shade{position:fixed;top:0;left:0;right:0;height:100vh;height:100lvh;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.3) 0,transparent 20%,transparent 62%,rgba(0,0,0,.38) 100%)}
@@ -35,8 +36,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #hero{min-height:100svh;padding:calc(env(safe-area-inset-top) + 18px) 22px calc(env(safe-area-inset-bottom) + 100px);display:flex;flex-direction:column;justify-content:space-between}
 .top{display:flex;justify-content:space-between;align-items:flex-start;font-size:14px;color:var(--dim);text-shadow:0 1px 12px rgba(0,0,0,.35)}
 .top b{display:block;color:var(--ink);font-weight:500;font-size:22px;letter-spacing:-.01em}
-.smoke{text-align:right}
-.ibtn{width:40px;height:40px;border-radius:20px;display:inline-grid;place-content:center;font-size:18px;margin-top:10px}
+.smoke{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.sfb{text-align:right;color:var(--dim);font-size:14px;text-shadow:0 1px 12px rgba(0,0,0,.35)}
+.ibtn{width:36px;height:36px;border-radius:18px;display:inline-grid;place-content:center;font-size:17px}
 .core{display:flex;align-items:center;gap:16px;padding:16px;border-radius:30px}
 .ring{width:118px;height:118px;flex:none;position:relative}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
@@ -221,8 +223,8 @@ textarea.field{height:110px;padding:10px 14px;font-size:13px}
 @keyframes slam{0%{opacity:0;transform:scale(1.35);filter:blur(14px)}100%{opacity:1;transform:none;filter:none}}
 @keyframes fu{0%{opacity:0;transform:translateY(12px)}100%{opacity:1;transform:none}}
 @keyframes sw{to{transform:translateX(75%)}}
-.toast{position:fixed;z-index:20;left:50%;top:calc(env(safe-area-inset-top) + 12px);transform:translate(-50%,-140%);padding:10px 16px;border-radius:99px;font-size:14px;font-weight:500;transition:transform .5s cubic-bezier(.16,1,.3,1);white-space:nowrap}
-.toast.on{transform:translate(-50%,0)}
+.toast{position:fixed;z-index:20;left:50%;top:calc(100vh - env(safe-area-inset-bottom) - 128px);top:calc(100lvh - env(safe-area-inset-bottom) - 128px);transform:translate(-50%,20px);opacity:0;pointer-events:none;padding:10px 16px;border-radius:99px;font-size:14px;font-weight:500;transition:transform .5s cubic-bezier(.34,1.56,.64,1),opacity .3s;white-space:nowrap}
+.toast.on{transform:translate(-50%,0);opacity:1}
 /* card stack */
 .stack{position:relative;margin-top:22px;transition:height .55s cubic-bezier(.34,1.3,.64,1)}
 .stk-h{font-size:13px;font-weight:500;color:var(--dim);display:flex;justify-content:space-between;padding:0 6px 10px;text-shadow:0 1px 8px rgba(0,0,0,.5)}
@@ -231,10 +233,10 @@ textarea.field{height:110px;padding:10px 14px;font-size:13px}
 .stk-t{display:flex;justify-content:space-between}.stk-t b{font-weight:500}.stk-t span,.stk p{color:var(--dim);font-size:13px}.stk p{margin-top:4px}
 /* radial orb menu */
 .radial{position:fixed;top:0;left:0;right:0;height:100vh;height:100lvh;z-index:8;display:none;background:rgba(0,0,0,0);transition:background .3s}
-.radial.on{display:block}.radial.out{background:rgba(0,0,0,.35)}
-.orbb{position:absolute;width:58px;height:58px;border-radius:29px;transform:translate(0,0) scale(.3);opacity:0;transition:transform .5s cubic-bezier(.34,1.56,.64,1),opacity .25s}
-.radial.out .orbb{transform:translate(var(--x),var(--y)) scale(1);opacity:1}
-.orbb span{font-size:20px}.orbb em{position:absolute;top:62px;left:50%;transform:translateX(-50%);font-style:normal;font-size:12px;white-space:nowrap;text-shadow:0 1px 8px rgba(0,0,0,.7)}
+.radial.on{display:block}.radial.out{background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.qa{position:absolute;height:52px;padding:0 20px 0 16px;border-radius:26px;display:flex;align-items:center;gap:12px;font-weight:500;font-size:15px;white-space:nowrap;transform:translateY(var(--y)) scale(.6);transform-origin:100% 50%;opacity:0;transition:transform .5s cubic-bezier(.34,1.56,.64,1),opacity .2s}
+.radial.out .qa{transform:none;opacity:1}
+.qa span{width:22px;text-align:center;font-size:17px;color:var(--gold)}
 /* glass spotlight */
 .spot{position:fixed;top:0;left:0;right:0;height:100vh;height:100lvh;z-index:11;display:none;padding:calc(env(safe-area-inset-top) + 14px) 12px 0;background:rgba(0,0,0,0);transition:background .3s}
 .spot.on{display:block}.spot.in{background:rgba(0,0,0,.3)}
@@ -257,8 +259,8 @@ textarea.field{height:110px;padding:10px 14px;font-size:13px}
 <div class="view on" id="v-home">
 <section id="hero">
   <div class="top">
-    <div><span id="day">Today</span><b id="greet">Hello</b><button class="ibtn glass" id="gear" data-r="20" data-keep aria-label="Settings">⚙︎</button></div>
-    <div class="smoke"><span id="sfl">Smoke-free</span><b class="num" id="sf">0h</b></div>
+    <div><span id="day">Today</span><b id="greet">Hello</b></div>
+    <div class="smoke"><button class="ibtn glass" id="gear" data-r="18" data-keep aria-label="Settings">⚙︎</button><button class="sfb" id="sfb" data-keep><span id="sfl">Smoke-free</span><b class="num" id="sf">0h</b></button></div>
   </div>
   <div>
     <div class="core glass" data-r="30" id="core">

@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.1.1';
+const VERSION='1.1.3';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -110,7 +110,7 @@ vec3 grade(vec3 c,vec2 u,float d,float cl){float far=1.-d;
  float smog=(1.-cl)*mix(far,1.,uWm*.6)*smoothstep(.25,.85,f)*.4*(1.+uWm*.9)*(1.-uJ*.7)*(1.-uFl*.6);
  float mist=smoothstep(.45,.95,f2)*far*smoothstep(.35,.6,1.-u.y)*.14;
  vec3 fc=mix(mix(vec3(.62,.58,.52),vec3(.93,.9,.84),cl),vec3(.2,.24,.32),uNt*(1.-uP));
- c=mix(c,fc,clamp(smog+mist,0.,.8));
+ c=mix(c,fc,clamp(smog+mist,0.,.8));c=mix(c,fc*.92,(1.-cl)*uWm*.7);
  float day=1.-uNt*(1.-uP)*.8;
  float l=dot(c,vec3(.299,.587,.114));c=mix(c,mix(vec3(l),c,.62+.38*uWarm),day);
  c*=mix(vec3(1.),mix(vec3(.82,.88,.98),vec3(1.07,1.,.9),uWarm)*(.86+.18*uWarm),day);
@@ -209,7 +209,7 @@ function frame(now){
   e=Math.min(Math.max(1+rel/VH,0),1);p=Math.min(Math.max(rel/(jh-VH),0),1);
   $('pg').style.width=(p*100)+'%';const k=Math.min(msEls.length-1,Math.floor(p*msEls.length*.999));
   msEls.forEach((el,i)=>{const on=i===k&&rel>-VH*.4?1:0;el._a+=(on-el._a)*.12;if(el._a<.01)el._a=0;el.style.opacity=el._a;el.style.transform=`translateY(${(1-el._a)*18}px)`})}
- stepReveal();
+ stepReveal();if(home){const cue=document.querySelector('.cue');if(cue)cue.style.opacity=Math.max(0,1-y/80)}
  const want=PLACE[S.view];
  if(S.legs.length){const L=S.legs[0],v=VID[L.k];
   if(!L.st){L.st=now;try{v.currentTime=0}catch(er){}v.play().catch(()=>{})}
@@ -261,8 +261,8 @@ $('sos').addEventListener('pointerdown',()=>{clearTimeout(sosHold);sosHold=setTi
 $('sos').onclick=()=>{if(radialOpen)return;go('sos')};
 $('sos').addEventListener('contextmenu',e=>e.preventDefault());
 const sheet=$('sheet');
-function openSheet(html){sheet.innerHTML=html;sheet.classList.add('open');sheet.scrollTop=0;ranges(sheet);refreshGlass()}
-function closeSheet(){sheet.classList.remove('open')}
+function openSheet(html){sheet.innerHTML=html;sheet.classList.add('open');if(!$('mo').classList.contains('on'))content.style.opacity=.2;sheet.scrollTop=0;ranges(sheet);refreshGlass()}
+function closeSheet(){if(!sheet.classList.contains('open'))return;sheet.classList.remove('open');if(!$('mo').classList.contains('on')&&!S.legs.length)content.style.opacity=1}
 document.addEventListener('pointerdown',e=>{if(sheet.classList.contains('open')&&!sheet.contains(e.target)&&!e.target.closest('[data-keep]'))closeSheet()});
 
 /* ================= moments ================= */
@@ -542,10 +542,10 @@ function layoutStack(){const el=$('stack'),cs=[...el.querySelectorAll('.stk')];i
 
 /* ================= radial orb menu (hold SOS) ================= */
 const RAD=[['Breathe','◯',()=>{go('sos');setMode('breathe');$('start').click()}],['Clear the air','✦',()=>{go('sos');setMode('wipe')}],['Craving beaten','✓',()=>{if(S.view!=='sos')go('sos');setTimeout(()=>$('done').click(),60)}],['Log a cigarette','●',()=>logSmoke()]];
-function openRadial(){radialOpen=true;const r=$('sos').getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,R=132;tone(440,.04);
- const wrap=$('radial');wrap.innerHTML=RAD.map(([t,ic],i)=>{const ang=Math.PI*(1.12+i*.13);return `<button class="orbb glass" data-r="full" data-fix="2" data-i="${i}" style="left:${cx-29}px;top:${cy-29}px;--x:${Math.cos(ang)*R}px;--y:${Math.sin(ang)*R}px;transition-delay:${i*45}ms"><span>${ic}</span><em>${t}</em></button>`}).join('');
+function openRadial(){radialOpen=true;const r=$('sos').getBoundingClientRect();tone(440,.04);
+ const wrap=$('radial');wrap.innerHTML=RAD.map(([t,ic],i)=>`<button class="qa glass" data-r="26" data-fix="2" data-i="${i}" style="right:${innerWidth-r.right}px;top:${r.top-(i+1)*62}px;--y:${(i+1)*62}px;transition-delay:${i*40}ms"><span>${ic}</span>${t}</button>`).join('');
  wrap.classList.add('on');requestAnimationFrame(()=>requestAnimationFrame(()=>{wrap.classList.add('out');refreshGlass()}));
- wrap.querySelectorAll('.orbb').forEach(b=>b.onclick=e=>{e.stopPropagation();const f=RAD[+b.dataset.i][2];closeRadial();setTimeout(f,120)});
+ wrap.querySelectorAll('.qa').forEach(b=>b.onclick=e=>{e.stopPropagation();const f=RAD[+b.dataset.i][2];closeRadial();setTimeout(f,120)});
  wrap.onclick=closeRadial}
 function closeRadial(){const wrap=$('radial');wrap.classList.remove('out');setTimeout(()=>{wrap.classList.remove('on');wrap.innerHTML='';radialOpen=false;refreshGlass()},300)}
 
@@ -595,7 +595,7 @@ $('done').onclick=()=>{stopBreath();const n=st.cravings.filter(c=>c.beaten).leng
 
 /* ================= settings, backup, lock ================= */
 const b64=u=>btoa(String.fromCharCode(...new Uint8Array(u))),ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-$('gear').onclick=openSettings;
+$('gear').onclick=openSettings;$('sfb').onclick=()=>{if(!st.quit||quitStats().pre)openQuit()};
 function openSettings(){const s=st.settings;
  openSheet(`<h3>Settings</h3><h4>Day and night</h4><div class="sol" id="sol"><button data-m="auto">Auto</button><button data-m="day">☀︎ Day</button><button data-m="night">☾ Night</button></div>
  <h4>Apple Health</h4><p>${st.health.last?'Last sync '+new Date(st.health.last).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Not synced yet'} · ${Object.keys(st.health.days).length} days stored</p><button class="sbtn" id="sh">Sync setup and status</button>
@@ -603,7 +603,7 @@ function openSettings(){const s=st.settings;
  <h4>Privacy</h4><div class="swrow"><span>Face ID lock</span><button class="sw ${localLock?'on':''}" id="sl" aria-label="Face ID lock"><i></i></button></div>
  <h4>Backup</h4><p>An encrypted file you keep in iCloud Drive or Files. Do this weekly.</p><button class="sbtn" id="sx">Export backup</button><button class="sbtn" id="si">Restore from backup</button><input type="file" id="sif" accept=".json,application/json" hidden>
  <h4>Danger zone</h4><button class="hold" id="se"><span>Hold to erase everything</span></button>
- <p style="margin-top:16px;text-align:center">Health Tracker ${VERSION} · works offline</p>`);
+ <button class="sbtn" id="sdone">Done</button><p style="margin-top:12px;text-align:center">Health Tracker ${VERSION} · works offline</p>`);$('sdone').onclick=closeSheet;
  const sol=$('sol');const paint=()=>{sol.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===s.night));lens(sol,s.night)};paint();
  sol.querySelectorAll('button').forEach(b=>b.onclick=()=>{s.night=b.dataset.m;save();paint();tone(b.dataset.m==='night'?330:520,.04)});
  $('sh').onclick=openHealth;$('sq').onclick=()=>{closeSheet();openQuit()};$('sl').onclick=e=>{e.currentTarget.classList.toggle('on');setTimeout(toggleLock,350)};$('sx').onclick=exportBackup;$('si').onclick=()=>$('sif').click();$('sif').onchange=importBackup;
