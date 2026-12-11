@@ -199,6 +199,11 @@ textarea.field{height:110px;padding:10px 14px;font-size:13px}
 .hb.on i::after{content:"";position:absolute;left:7px;top:3px;width:6px;height:11px;border:solid #0d1a12;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .hb span{flex:1;font-size:15px;transition:color .3s}.hb.on span{color:var(--dim)}
 .hb em{font-style:normal;font-size:12px;color:var(--gold);white-space:nowrap}
+.wkb{display:flex;align-items:flex-end;gap:6px;height:40px;margin-top:10px}.wkb i{flex:1;border-radius:3px;background:rgba(246,243,236,.3)}.wkb i.t{background:var(--gold)}
+.mus{display:block;margin-top:4px}.mus b{font-weight:500;margin-left:2px}.mus .r{color:#e3a86b}.mus .o{color:var(--bad)}.mus .g{color:var(--good)}
+.rest{position:fixed;z-index:6;left:50%;top:calc(100vh - env(safe-area-inset-bottom) - 132px);top:calc(100lvh - env(safe-area-inset-bottom) - 132px);height:52px;border-radius:26px;display:flex;align-items:center;gap:12px;padding:0 8px 0 18px;transform:translate(-50%,30px) scale(.9);opacity:0;pointer-events:none;transition:transform .5s cubic-bezier(.34,1.56,.64,1),opacity .25s}
+.rest.on{transform:translate(-50%,0);opacity:1;pointer-events:auto}.rest span{color:var(--dim);font-size:14px}.rest b{font-size:22px;font-weight:500;min-width:52px}
+.rest button{height:38px;padding:0 14px;border-radius:19px;background:rgba(255,255,255,.12);font-size:14px;font-weight:500}
 .tip{font-size:14px;margin-top:10px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.07)}
 /* solar lunar switch */
 .sol{position:relative;display:flex;gap:6px;padding:5px;border-radius:24px;background:rgba(255,255,255,.08);margin-top:10px}
@@ -237,7 +242,7 @@ textarea.field{height:110px;padding:10px 14px;font-size:13px}
 @keyframes slam{0%{opacity:0;transform:scale(1.35);filter:blur(14px)}100%{opacity:1;transform:none;filter:none}}
 @keyframes fu{0%{opacity:0;transform:translateY(12px)}100%{opacity:1;transform:none}}
 @keyframes sw{to{transform:translateX(75%)}}
-.toast{position:fixed;z-index:20;left:50%;top:calc(100vh - env(safe-area-inset-bottom) - 128px);top:calc(100lvh - env(safe-area-inset-bottom) - 128px);transform:translate(-50%,20px);opacity:0;pointer-events:none;padding:10px 16px;border-radius:99px;font-size:14px;font-weight:500;transition:transform .5s cubic-bezier(.34,1.56,.64,1),opacity .3s;white-space:nowrap}
+.toast{position:fixed;z-index:20;left:50%;top:calc(100vh - env(safe-area-inset-bottom) - 196px);top:calc(100lvh - env(safe-area-inset-bottom) - 196px);transform:translate(-50%,20px);opacity:0;pointer-events:none;padding:10px 16px;border-radius:99px;font-size:14px;font-weight:500;transition:transform .5s cubic-bezier(.34,1.56,.64,1),opacity .3s;white-space:nowrap}
 .toast.on{transform:translate(-50%,0);opacity:1}
 /* card stack */
 .stack{position:relative;margin-top:22px;transition:height .55s cubic-bezier(.34,1.3,.64,1)}
@@ -316,6 +321,7 @@ textarea.field{height:110px;padding:10px 14px;font-size:13px}
 </div>
 
 <div class="dock"><nav class="tab glass" data-r="26" data-fix="1"><button class="on" data-v="home">Home</button><button data-v="train">Train</button></nav><button id="sos" class="glass" data-r="26" data-tint="sos" data-fix="1">SOS</button></div>
+<div class="rest glass" id="rest" data-r="26" data-fix="2" data-ifon="1"><span>Rest</span><b class="num" id="rt">1:30</b><button id="radd">+30s</button><button id="rskip">Skip</button></div>
 <div class="radial" id="radial"></div><div class="spot" id="spot"></div>
 <div class="sheet glass" id="sheet" data-r="28" data-fix="1"></div>
 <div class="mo" id="mo"><div class="sweep"></div><div><p class="mk" id="mok"></p><h2 id="mob"></h2><p class="ms2" id="mos"></p><p class="md" id="mod"></p></div><button class="glass mc" id="moc" data-r="24" data-fix="1">Continue</button></div>

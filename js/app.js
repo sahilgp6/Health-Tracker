@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.3.0';
+const VERSION='1.4.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -300,8 +300,8 @@ function openQuit(){const q=st.quit||{date:Date.now(),cpd:10,pack:20,price:340};
  slider($('qslide'),()=>{const d=new Date($('qd').value).getTime()||Date.now();const price=Math.max(1,+$('qp').value||340);
   const keepStart=st.quit&&st.quit.start||Date.now();if(!st.quit||st.quit.date!==d)st.seen=[];st.quit={date:d,cpd,pack:pk,price,start:keepStart};save();
   $('onb').classList.remove('on');refreshGlass();renderHome();toast(d>Date.now()?'Quit day set. Tapering starts now.':'Your smoke-free clock is running.')})}
-function logSmoke(){const q=quitStats();st.smokes.push({t:Date.now()});save();
- if(q&&!q.pre){toast(`Logged. One slip doesn't undo ${Math.floor(q.freeDays)} days.`);openTrigger(st.smokes[st.smokes.length-1])}else toast('Logged');renderHome()}
+function logSmoke(){const q=quitStats();st.smokes.push({t:Date.now()});save();const n=st.smokes.filter(x=>dayKey(new Date(x.t))===dayKey()).length;
+ if(q&&!q.pre)toast(`Logged. One slip doesn't undo ${Math.floor(q.freeDays)} days.`);else toast(`Logged · ${n} today`);renderHome();openTrigger(st.smokes[st.smokes.length-1])}
 function openTrigger(entry){openSheet(`<h3>What set it off?</h3><p>Knowing your triggers shows your danger hours.</p><div class="chips" id="trig">${TRIG.map(t=>`<button>${t}</button>`).join('')}</div><button class="sbtn pri" id="tsave">Save</button>`);
  sheet.querySelectorAll('#trig button').forEach(b=>b.onclick=()=>b.classList.toggle('on'));$('tsave').onclick=()=>{entry.trig=[...sheet.querySelectorAll('#trig .on')].map(b=>b.textContent);save();closeSheet();renderHome()}}
 const TRIG=['Coffee','Stress','Driving','Social','Boredom','After a meal','Layover','Alcohol'];
@@ -309,11 +309,12 @@ const TRIG=['Coffee','Stress','Driving','Social','Boredom','After a meal','Layov
 /* ================= Apple Health: scores and sync ================= */
 function scores(){const ks=Object.keys(st.health.days).sort();if(!ks.length)return null;const last=ks[ks.length-1],d=st.health.days[last];
  const base=ks.filter(k=>k<last).slice(-30).map(k=>st.health.days[k]);
- const z=(key,val)=>{const xs=base.map(b=>b[key]).filter(x=>x!=null&&!isNaN(x));if(xs.length<3||val==null)return 0;const m=xs.reduce((a,b)=>a+b,0)/xs.length,sd=Math.sqrt(xs.reduce((a,b)=>a+(b-m)**2,0)/xs.length)||1;return Math.max(-2.5,Math.min(2.5,(val-m)/sd))};
+ const med=a=>{const b=[...a].sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
+ const z=(key,val)=>{const xs=base.map(b=>b[key]).filter(x=>x!=null&&!isNaN(x));if(xs.length<3||val==null)return 0;const m=med(xs),mad=med(xs.map(x=>Math.abs(x-m)))*1.4826||Math.max(1,Math.abs(m)*.05);return Math.max(-2.5,Math.min(2.5,(val-m)/mad))};
  const need=480,slp=d.sleep_min!=null?Math.min(1,d.sleep_min/need):null,stg=d.sleep_min&&d.deep_min!=null&&d.rem_min!=null?Math.min(1,(d.deep_min+d.rem_min)/d.sleep_min/.4):null;
  const sleepScore=slp==null?null:Math.round(100*(.8*slp+.2*(stg??slp)));
  const comp=.45*z('hrv',d.hrv)-.35*z('rhr',d.rhr)-.1*z('resp',d.resp)+.2*((sleepScore??80)-80)/20;
- const recovery=(d.hrv==null&&d.rhr==null)?null:Math.round(Math.max(1,Math.min(99,100/(1+Math.exp(-1.7*comp)))));
+ const recovery=(d.hrv==null&&d.rhr==null)||base.length<3?null:Math.round(Math.max(1,Math.min(99,100/(1+Math.exp(-1.7*comp)))));
  const {load,z2}=loadOf(d);
  const avg=key=>{const xs=base.map(b=>b[key]).filter(x=>x!=null);return xs.length?xs.reduce((a,b)=>a+b,0)/xs.length:null};
  return {date:last,isToday:last===dayKey(),d,recovery,sleepScore,load,z2,base:base.length,avgHrv:avg('hrv'),avgRhr:avg('rhr')}}
@@ -379,6 +380,7 @@ function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
  tickHome();
  const arc=$('arc');
  if(sc&&sc.recovery!=null){const r=sc.recovery,vd=verdict(r);countTo($('rec'),r);arc.style.strokeDashoffset=283*(1-r/100);arc.style.stroke=r>66?'#f2c27b':r>33?'#d9b98c':'#c98c7a';$('verdict').textContent=vd[0];$('why').textContent=(sc.isToday?'':'From '+sc.date+'. ')+vd[1]}
+ else if(sc&&sc.base<3){$('rec').textContent='–';arc.style.strokeDashoffset=283*(1-(sc.base+1)/3);arc.style.stroke='#a6dcb6';$('verdict').textContent='Learning your baseline';$('why').textContent=`${sc.base+1} of 3 nights so far. Recovery appears once it knows your normal.`}
  else{$('rec').textContent='–';arc.style.strokeDashoffset=283;$('verdict').textContent=st.settings.worker?'Waiting for Apple Health':'Connect Apple Health';$('why').textContent='Your recovery score appears after the first sync.'}
  let h='';
  if(sc){const d=sc.d,arrow=(v,b,inv)=>v==null||b==null?'':((inv?v<b:v>b)?' ↑':' ↓');const cls=(v,b,inv)=>v==null||b==null?'':((inv?v<b:v>b)?'up':'dn');
@@ -388,7 +390,8 @@ function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
   h+=`<div class="row2">${card('load',`<h2>Load</h2><div class="big num">${sc.load}<small> /21</small></div><div class="bar"><i style="width:${sc.load/21*100}%"></i></div><p class="note">${sc.recovery!=null?verdict(sc.recovery)[1].replace('Load target today','Target'):'From workouts and energy'}</p>`)}
   ${card('sleep',`<h2>Sleep</h2><div class="big num">${sc.sleepScore??'–'}<small>%</small></div><div class="bar"><i style="width:${sc.sleepScore||0}%;background:var(--good)"></i></div><p class="note">Need about 8h</p>`)}</div>`}
  else h+=card('connect',`<h2>Apple Health</h2><p style="margin-top:6px">Sync resting heart rate, HRV, sleep and workouts to unlock recovery, load and sleep scores.</p><button class="cta" id="gohealth" data-keep>Set up sync</button>`);
- if(!q)h+=card('quit',`<h2>Quit plan</h2><p style="margin-top:6px">Set your quit day to start the smoke-free clock.</p><button class="cta" id="goquit">Set quit day</button>`);
+ if(!q){const td=dayKey(),n=st.smokes.filter(x=>dayKey(new Date(x.t))===td).length,wk=Array.from({length:7},(_,i)=>{const k=dayKey(new Date(Date.now()-(6-i)*D));return st.smokes.filter(x=>dayKey(new Date(x.t))===k).length}),mx=Math.max(1,...wk);
+  h+=card('quit',`<h2>Smoking <span>no quit day yet</span></h2><div class="big num">${n}<small> today</small></div><div class="wkb">${wk.map((v,i)=>`<i style="height:${Math.max(3,v/mx*36)}px" class="${i===6?'t':''}"></i>`).join('')}</div><p class="note">Last 7 days · ${wk.reduce((a,b)=>a+b,0)} cigarettes</p><button class="hold" id="hsmoke"><span>Hold to log a cigarette</span></button><button class="cta" id="goquit">Set quit day</button>`)}
  else if(q.pre)h+=card('quit',`<h2>Cutting down <span>quit day in ${dur(q.countdown)}</span></h2><div class="big num">${q.today}<small> / ${q.target} today</small></div><div class="bar"><i style="width:${Math.min(100,q.target?q.today/q.target*100:100)}%;background:${q.today>q.target?'var(--bad)':'var(--gold)'}"></i></div>
   <button class="hold" id="hsmoke"><span>Hold to log a cigarette</span></button>`);
  else h+=card('quit',`<h2>Smoke-free <span>${Math.round(q.pct*100)}% not smoked</span></h2><div class="stats num" style="margin-top:6px"><div>Streak<b>${dur(q.streak)}</b></div><div>Not smoked<b>${nf(q.avoided)}</b></div><div>Saved<b>${inr(q.saved)}</b></div><div>Cravings beaten<b>${st.cravings.filter(c=>c.beaten).length}</b></div></div>
@@ -399,7 +402,7 @@ function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
  {const H=ensureHabits(),td=H.log[dayKey()]=H.log[dayKey()]||[];const sd=st.health.days[dayKey()];if(sd&&sd.steps>=8000&&H.items.some(i=>i.id==='steps')&&!td.includes('steps'))td.push('steps');
   h+=card('stack',`<h2>Daily stack <span>${H.items.filter(i=>td.includes(i.id)).length} of ${H.items.length} today</span></h2><div class="hab">${H.items.map(it=>{const k=habitStreak(it.id);return `<button class="hb ${td.includes(it.id)?'on':''}" data-id="${esc(it.id)}"><i></i><span>${esc(it.n)}</span><em>${k>1?k+' day streak':''}</em></button>`}).join('')}</div><button class="cta" id="habedit">Edit stack</button>`)}
  const ev=[...st.cravings,...st.smokes].filter(x=>Date.now()-x.t<30*D);
- h+=card('ins',`<h2>Danger hours <span>last 30 days</span></h2>${ev.length>=3?`<svg class="fig" id="dh"></svg><p class="note" id="dhs"></p>`:'<p class="note">Log cravings with SOS, and any cigarettes, to see when they hit hardest.</p>'}`);
+ h+=card('ins',`<h2>Danger hours <span>last 30 days</span></h2>${ev.length>=1?`<svg class="fig" id="dh"></svg><p class="note" id="dhs"></p>`:'<p class="note">Log cravings with SOS, and any cigarettes, to see when they hit hardest.</p>'}`);
  const ks=Object.keys(st.health.days).sort().slice(-14).filter(k=>st.health.days[k].rhr);
  if(ks.length>=3)h+=card('hr',`<h2>Resting heart rate <span>${ks.length} days</span></h2><svg class="fig" id="hrfig"></svg>`);
  h+=`<p class="note" style="text-align:center">Everything stays encrypted on this phone</p>`;
@@ -411,7 +414,7 @@ function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
  $('caf').querySelectorAll('button').forEach(b=>b.onclick=()=>{const mg=+b.dataset.mg;st.intake.caf.push({t:Date.now(),mg});outbox({type:'caffeine',mg});save();b.classList.add('on');tone(600,.04);setTimeout(()=>renderHome(),350)});
  $('pro').querySelectorAll('button').forEach(b=>b.onclick=()=>{addProtein(+b.dataset.g);tone(560,.03);renderHome()});
  $('dash').querySelectorAll('.hb').forEach(b=>b.onclick=()=>{toggleHabit(b.dataset.id);b.classList.toggle('on');setTimeout(renderHome,450)});$('habedit').onclick=editHabits;
- if(ev.length>=3)drawDanger(ev);if(ks.length>=3)drawHr(ks);
+ if(ev.length>=1)drawDanger(ev);if(ks.length>=3)drawHr(ks);
  renderJourney();refreshGlass();measure()}
 function countTo(el,v){const from=+el.dataset.v||0,t0=performance.now();el.dataset.v=v;const tick=()=>{const k=Math.min((performance.now()-t0)/1200,1),e=1-Math.pow(1-k,3);el.textContent=Math.round(from+(v-from)*e);if(k<1)requestAnimationFrame(tick)};tick()}
 function tickHome(){const q=quitStats();if(!q){$('sfl').textContent='Quit day';$('sf').textContent='Not set';return}
@@ -458,11 +461,13 @@ function renderTrain(){ensurePlans();const W=st.workouts;if(!selType)selType=sug
  $('ttitle').textContent=d==='Rest'?'Rest day':d;
  $('tsub').textContent=d==='Rest'?'Recovery counts as training. Walk, stretch, sleep.':`${plan.length} exercises · about ${Math.round(plan.reduce((a,x)=>a+(x.id==='zone2'?25:x.sets*2.6),0)/5)*5} min`+(d===sug?' · next in your rotation':'');
  const wd=weekDays(),done=wd.filter(x=>x.s.length).length;
- $('week').innerHTML=wd.map((x,i)=>`<button class="${x.d===dayKey()?'on':''} ${x.s.length?'dn':''}" data-i="${i}">${'MTWTFSS'[i]}<b>${x.s.length?x.s[0].day:x.d>dayKey()?'·':'Rest'}</b></button>`).join('');
+ $('week').innerHTML=wd.map((x,i)=>`<button class="${x.d===dayKey()?'on':''} ${x.s.length?'dn':''}" data-i="${i}">${'MTWTFSS'[i]}<b>${x.s.length?x.s[0].day:x.d>dayKey()?'·':x.d===dayKey()?'Today':'Rest'}</b></button>`).join('');
  $('week').querySelectorAll('button').forEach(b=>b.onclick=()=>{const x=wd[+b.dataset.i];if(x.s.length){const s=x.s[0];openSheet(`<h3>${s.day} · ${new Date(s.d+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</h3>`+s.ex.map(e=>`<h4>${esc(e.nm)}</h4><p class="num">${e.sets.map(([w,r])=>(w?w+' kg × ':'')+r).join(' · ')}</p>`).join('')+`<button class="sbtn" id="stc">Close</button>`);$('stc').onclick=closeSheet}});
  $('pick').innerHTML=['Push','Pull','Legs','Cardio','Rest'].map(t=>`<button class="${t===d?'on':''}" data-t="${t}">${t}${t===sug&&t!==d?' ·':''}</button>`).join('');lens($('pick'));
  $('pick').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(b.dataset.t===selType)return;selType=b.dataset.t;openIdx=-1;if(st.workouts.draft&&st.workouts.draft.d===dayKey()&&!plan.some(x=>x.done.length))st.workouts.draft=null;mkPlan();tone(520,.03);renderTrain()});
- $('wk').textContent=`${done} of ${W.target} sessions this week`;
+ const gs={};Object.keys(GROUPS).forEach(k=>{let dd=99;const ss=W.sessions;for(let i=ss.length-1;i>=0;i--){if(ss[i].ex.some(e=>{const L=LIB[e.id];return L&&L.primary_muscles.some(m=>M2G[m]===k)})){dd=Math.round((new Date(dayKey())-new Date(ss[i].d))/D);break}}gs[k]=dd});
+ const rec=Object.keys(gs).filter(k=>gs[k]<2),od=Object.keys(gs).filter(k=>gs[k]>=7&&gs[k]<99);
+ $('wk').innerHTML=`${done} of ${W.target} sessions this week`+(W.sessions.length?`<span class="mus">${rec.length?`<b class="r">Recovering</b> ${rec.join(', ')}`:''}${od.length?` <b class="o">Waiting</b> ${od.join(', ')}`:''}${!rec.length&&!od.length?' <b class="g">All muscle groups ready</b>':''}</span>`:'');
  $('hotel').classList.toggle('on',hotel);$('finish').style.display=d==='Rest'?'none':'';document.querySelector('#v-train .hint').style.display=d==='Rest'?'none':'';$('addex').style.display=d==='Rest'?'none':'';
  $('exl').innerHTML=d==='Rest'?`<div class="exr"><div class="sl glass" data-r="22"><div class="nm">Not training today. That's fine, the plan moves with you: your next session is ${esc(sug==='Rest'?'Push':sug)} whenever you're ready.</div></div></div>`:plan.length?plan.map((x,i)=>`<div class="exr" data-i="${i}"><div class="under"><span class="l">Log set ✓</span><span class="r">Swap ⇄</span></div>
   <div class="sl glass" data-r="22"><div class="exh"><div class="nm">${esc(x.nm)}<small class="num">${x.sets} × ${esc(x.rg)}${x.id==='zone2'?' min':''}${wt(x)?' · '+wt(x):''}${x.last.length?' · last '+x.last.join(', '):''}</small></div><div class="hdl" aria-label="Reorder">≡</div></div>
@@ -477,7 +482,10 @@ function drawHist(i){const x=plan[i],ss=st.workouts.sessions.map(s=>s.ex.find(e=
  if(ss.length<2){svg.outerHTML='<p class="note">History appears after two sessions.</p>';return}
  const vs=ss.map(e=>Math.max(...e.sets.map(([w,r])=>w*(1+r/30))));const mn=Math.min(...vs),mx=Math.max(...vs)+.01;
  figure(svg,(W,Hh)=>{const pts=vs.map((v,k)=>[k/(vs.length-1)*(W-8)+4,(1-(v-mn)/(mx-mn))*(Hh-16)+6]);return `<path d="${pts.map((p,k)=>(k?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ')}" fill="none" stroke="#f2c27b" stroke-width="2"/><text x="4" y="${Hh-1}" fill="rgba(246,243,236,.6)" font-size="10">Estimated 1-rep max · ${Math.round(vs[0])} → ${Math.round(vs[vs.length-1])} kg</text>`})}
-function logSet(i){const x=plan[i];if(x.done.length<x.sets){x.done.push({w:x.w,r:x.reps});tone(520+x.done.length*60,.04)}saveDraft();renderTrain()}
+function logSet(i){const x=plan[i];if(x.done.length<x.sets){x.done.push({w:x.w,r:x.reps});tone(520+x.done.length*60,.04);if(x.id!=='zone2'){const L=LIB[x.id];startRest(L&&L.type==='compound'?120:75)}}saveDraft();renderTrain()}
+let RT={end:0,iv:0};
+function startRest(sec){RT.end=Date.now()+sec*1000;const el=$('rest');el.classList.add('on');refreshGlass();clearInterval(RT.iv);RT.iv=setInterval(tickRest,250);tickRest()}
+function tickRest(){const left=Math.ceil((RT.end-Date.now())/1000),el=$('rest');if(left<=0){clearInterval(RT.iv);el.classList.remove('on');refreshGlass();chord();toast('Rest done · next set');return}$('rt').textContent=Math.floor(left/60)+':'+pad(left%60)}
 function bindRow(row){const i=+row.dataset.i,sl=row.querySelector('.sl'),un=row.querySelector('.under');let sx=0,sy=0,dx=0,mode='';const x=plan[i];
  bindStepper('sw'+i,()=>x.w,v=>{x.w=v;saveDraft()},2.5,0,500);bindStepper('sr'+i,()=>x.reps,v=>{x.reps=v;saveDraft()},1,1,300);
  row.querySelectorAll('[data-a]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const a=b.dataset.a;
@@ -507,6 +515,7 @@ function pickExercise(onPick){openSheet(`<h3>Add exercise</h3><input type="searc
   $('cadd').onclick=()=>{const n=$('cn').value.trim();if(!n)return;const id='custom_'+n.toLowerCase().replace(/[^a-z0-9]+/g,'_');LIB[id]={id,name:n,primary_muscles:GROUPS[$('cm').value].slice(0,1),equipment:'other',movement_pattern:'custom',alternatives:[],suggested_rep_range:'8-12'};
    st.custom=st.custom||{};st.custom[id]=LIB[id];save();onPick({id,nm:n,sets:3,rg:'8-12'})}}}
 $('addex').onclick=()=>spotlight(p=>{plan.push(mkItem(p));closeSheet();saveDraft();renderTrain();toast('Added '+p.nm)});
+$('rskip').onclick=()=>{RT.end=Date.now()-1;clearInterval(RT.iv);$('rest').classList.remove('on');refreshGlass()};$('radd').onclick=()=>{RT.end+=30000;tickRest()};
 $('hotel').onclick=()=>{hotel=!hotel;if(hotel)applyHotel();else{st.workouts.draft=null;mkPlan()}saveDraft();renderTrain()};
 $('tpl').onclick=()=>{const W=st.workouts,day=selType;let tg=W.target;
  openSheet(`<h3>Your plan</h3><p>No fixed days. Train when you can and the app picks the session that's been waiting longest. Days you don't train count as rest.</p>
