@@ -1,14 +1,14 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.0.0';
+const VERSION='1.0.1';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const dayKey=(d=new Date())=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 const nf=n=>Math.round(n).toLocaleString('en-IN');
-const H=3600e3,D=24*H;
+const H=3600e3,D=24*H;let VH=innerHeight;
 const hour=()=>new Date().getHours();
 const greetWord=()=>{const h=hour();return h<5?'Good night':h<12?'Good morning':h<17?'Good afternoon':'Good evening'};
 function dur(ms){ms=Math.max(0,ms);const h=Math.floor(ms/H),d=Math.floor(h/24);if(h<1)return Math.floor(ms/60000)+'m';if(h<48)return h+'h '+Math.floor(ms%H/60000)+'m';if(d<60)return d+'d '+(h%24)+'h';return nf(d)+' days'}
@@ -45,21 +45,30 @@ function hold(el,ms,done,okText){if(!el)return;let t0=0,raf=0;const sp=el.queryS
  el.addEventListener('pointerdown',e=>{if(el.classList.contains('ok'))return;t0=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(step)});
  const stop=()=>{if(el.classList.contains('ok'))return;cancelAnimationFrame(raf);el.style.setProperty('--p',0)};
  ['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,stop))}
-function slider(el,done){const k=el.querySelector('.k'),fill=el.querySelector('i');let sx=0,on=false,max=0;
- k.addEventListener('pointerdown',e=>{on=true;sx=e.clientX;max=el.clientWidth-60;k.setPointerCapture(e.pointerId)});
- k.addEventListener('pointermove',e=>{if(!on)return;const x=Math.min(Math.max(e.clientX-sx,0),max);k.style.transform=`translateX(${x}px)`;fill.style.width=(x+55)+'px'});
- k.addEventListener('pointerup',e=>{if(!on)return;on=false;const x=Math.min(Math.max(e.clientX-sx,0),max);
-  if(x>max*.86){k.style.transform=`translateX(${max}px)`;el.classList.add('ok');el.querySelector('span').textContent='Committed';chord();setTimeout(done,500)}
-  else{k.style.transition='transform .3s';fill.style.transition='width .3s';k.style.transform='';fill.style.width=0;setTimeout(()=>{k.style.transition='';fill.style.transition=''},300)}})}
-function stepperHTML(id,val,unit){return `<div class="stepper" id="${id}"><button data-d="-1" aria-label="Less">−</button><b class="num">${val}<small>${unit}</small></b><button data-d="1" aria-label="More">+</button></div>`}
-function bindStepper(id,get,set,step=1,min=0,max=999){const el=$(id);if(!el)return;el.querySelectorAll('button').forEach(b=>b.onclick=()=>{let v=Math.min(max,Math.max(min,+(get()+step*b.dataset.d).toFixed(2)));set(v);const bb=el.querySelector('b');bb.firstChild.textContent=v;bb.classList.remove('pop');void bb.offsetWidth;bb.classList.add('pop')})}
+function slider(el,done){const k=el.querySelector('.k'),fill=el.querySelector('i');let sx=0,on=false,max=0,x=0,fin=false;
+ const start=cx=>{if(fin)return;on=true;sx=cx-x;max=el.clientWidth-60;k.style.transition='none';fill.style.transition='none'};
+ const move=cx=>{if(!on)return;x=Math.min(Math.max(cx-sx,0),max);k.style.transform=`translateX(${x}px)`;fill.style.width=(x+55)+'px'};
+ const end=()=>{if(!on)return;on=false;
+  if(x>max*.85){fin=true;k.style.transition='transform .2s';k.style.transform=`translateX(${max}px)`;el.classList.add('ok');el.querySelector('span').textContent='Committed';chord();setTimeout(done,450)}
+  else{x=0;k.style.transition='transform .35s cubic-bezier(.34,1.56,.64,1)';fill.style.transition='width .3s';k.style.transform='';fill.style.width=0}};
+ el.addEventListener('touchstart',e=>start(e.touches[0].clientX),{passive:true});
+ el.addEventListener('touchmove',e=>{if(on){e.preventDefault();move(e.touches[0].clientX)}},{passive:false});
+ el.addEventListener('touchend',end);el.addEventListener('touchcancel',end);
+ el.addEventListener('mousedown',e=>{start(e.clientX);const mm=ev=>move(ev.clientX),mu=()=>{end();removeEventListener('mousemove',mm);removeEventListener('mouseup',mu)};addEventListener('mousemove',mm);addEventListener('mouseup',mu)})}
+function lens(c,mode){if(!c)return;let L=c.querySelector('.lens');if(!L){L=document.createElement('i');L.className='lens';if(!c.classList.contains('sol')){L.classList.add('glass');L.dataset.fix='2';L.dataset.r=c.classList.contains('seg')?'14':'21'}c.prepend(L)}
+ const on=c.querySelector('button.on');if(!on)return;L.style.width=on.offsetWidth+'px';L.style.transform=`translateX(${on.offsetLeft}px)`;if(mode)L.className='lens '+mode;refreshGlass()}
+function ranges(root){root.querySelectorAll('input[type=range]').forEach(r=>{const f=()=>r.style.setProperty('--v',(r.value-r.min)/(r.max-r.min)*100+'%');f();r.addEventListener('input',f)})}
+function stepperHTML(id,val,unit){return `<div class="stepper" id="${id}"><button data-d="-1" aria-label="Less">−</button><b class="num"><span class="rv">${val}</span><small>${unit}</small></b><button data-d="1" aria-label="More">+</button></div>`}
+function bindStepper(id,get,set,step=1,min=0,max=999){const el=$(id);if(!el)return;el.querySelectorAll('button').forEach(b=>b.onclick=()=>{let v=Math.min(max,Math.max(min,+(get()+step*b.dataset.d).toFixed(2)));const old=get();set(v);const rv=el.querySelector('.rv'),dir=v>old?1:-1;if(v===old)return;tone(dir>0?560:480,.025);
+ const out=rv.animate?rv.animate([{transform:'translateY(0)',opacity:1},{transform:`translateY(${-dir*70}%)`,opacity:0}],{duration:110,easing:'ease-in'}):null;
+ const swapT=()=>{rv.textContent=v;rv.animate&&rv.animate([{transform:`translateY(${dir*70}%)`,opacity:0},{transform:'translateY(0)',opacity:1}],{duration:240,easing:'cubic-bezier(.34,1.56,.64,1)'})};out?out.onfinish=swapT:swapT()})}
 const RO=new Map();function figure(svg,draw){if(!svg)return;const f=()=>{const W=svg.clientWidth,Hh=svg.clientHeight;if(W)svg.innerHTML=draw(W,Hh)};const ro=new ResizeObserver(f);ro.observe(svg);RO.set(svg,ro);f()}
 
 /* ================= world: scroller ================= */
 const scroller=$('scroller'),content=$('content');
 const SC={y:0,v:0,drag:false,max:0,lock:'',sx:0,sy:0,y0:0,samples:[]};
 const clampY=y=>Math.min(Math.max(y,0),SC.max);
-function measure(){SC.max=Math.max(0,content.scrollHeight-innerHeight)}
+function measure(){SC.max=Math.max(0,content.scrollHeight-(scroller.clientHeight||VH))}
 new ResizeObserver(measure).observe(content);
 function setScroll(y){SC.v=0;measure();SC.y=clampY(y)}
 scroller.addEventListener('touchstart',e=>{if(e.target.closest('.hdl,.liq,.hold,.slide'))return;const t=e.touches[0];SC.drag=true;SC.lock='';SC.sx=t.clientX;SC.sy=t.clientY;SC.y0=SC.y;SC.v=0;SC.samples=[[performance.now(),SC.y]]},{passive:true});
@@ -164,17 +173,17 @@ function afterHome(){
  ['fly-trail','fly-trail-back','fly-lake','fly-lake-back'].forEach(n=>mkVideo(n,false));mkVideo('trail',true);mkVideo('lake',true);
  addEventListener('touchstart',()=>{VID.home&&VID.home.play().catch(()=>{})},{once:true});
  setTimeout(()=>{for(let i=1;i<=JN;i++){const im=new Image();im.decoding='async';im.src='a/j'+pad(i)+'.jpg';jf.push(im)}},1500)}
-function size(){dpr=Math.min(devicePixelRatio||1,S.dprCap);cv.width=Math.round(innerWidth*dpr);cv.height=Math.round(innerHeight*dpr);if(gl){gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(U.uR,cv.width,cv.height);gl.uniform1f(U.uDp,dpr)}measure()}
+function size(){VH=cv.clientHeight||innerHeight;dpr=Math.min(devicePixelRatio||1,S.dprCap);cv.width=Math.round(innerWidth*dpr);cv.height=Math.round(VH*dpr);if(gl){gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(U.uR,cv.width,cv.height);gl.uniform1f(U.uDp,dpr)}measure()}
 let glassEls=[];
 function refreshGlass(){const sos=S.view==='sos';glassEls=[...document.querySelectorAll('.glass[data-fix]'),...document.querySelectorAll('.glass:not([data-fix])')].filter(el=>sos?!el.closest('#scroller'):!el.closest('#v-sos'));glassEls.forEach(el=>el._inC=!!el.closest('#content'))}
 function glassRects(){let n=0;const ca=+getComputedStyle(content).opacity;
- for(const el of glassEls){if(n>=12)break;const a=(el._a===undefined?1:el._a)*(el._inC?ca:1);if(a<.02)continue;const r=el.getBoundingClientRect();if(!r.width||r.bottom<0||r.top>innerHeight)continue;
+ for(const el of glassEls){if(n>=12)break;if(el.dataset.ifon&&!el.classList.contains('on'))continue;const a=(el._a===undefined?1:el._a)*(el._inC?ca:1);if(a<.02)continue;const r=el.getBoundingClientRect();if(!r.width||r.bottom<0||r.top>VH)continue;
   const rad=el.dataset.r==='full'?Math.min(r.width,r.height)/2:(+el.dataset.r||20);
   RC.set([(r.left+r.width/2)*dpr,(r.top+r.height/2)*dpr,r.width/2*dpr,r.height/2*dpr],n*4);
-  RX.set([rad*dpr,a,el.dataset.tint==='sos'?1:el.dataset.r==='full'?2:0,el.dataset.fix?1:0],n*4);n++}
+  RX.set([rad*dpr,a,el.dataset.tint==='sos'?1:el.dataset.r==='full'?2:0,+(el.dataset.fix||0)],n*4);n++}
  return n}
 let cards=[];const revealed=new Set();
-function stepReveal(){for(const c of cards){if(c._a>=1||c.offsetParent===null)continue;const r=c.getBoundingClientRect();if(!c._go&&r.top<innerHeight*.94)c._go=1;
+function stepReveal(){for(const c of cards){if(c._a>=1||c.offsetParent===null)continue;const r=c.getBoundingClientRect();if(!c._go&&r.top<VH*.94)c._go=1;
  if(c._go){c._a=Math.min(1,c._a+.035);const k=1-Math.pow(1-c._a,3);c.style.opacity=k;c.style.transform=k<1?`translateY(${(1-k)*34}px) scale(${.97+.03*k})`:'';if(c._a>=1&&c.dataset.id)revealed.add(c.dataset.id)}}}
 const TW=[];function tween(o,k,a,b,d,cb){for(let i=TW.length-1;i>=0;i--)if(TW[i].o===o&&TW[i].k===k)TW.splice(i,1);TW.push({o,k,a,b,d,t:0,cb})}
 function stepTween(dt){for(let i=TW.length-1;i>=0;i--){const w=TW[i];w.t+=dt;const k=Math.min(w.t/w.d,1),e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;w.o[w.k]=w.a+(w.b-w.a)*e;if(k>=1){TW.splice(i,1);w.cb&&w.cb()}}}
@@ -194,12 +203,12 @@ function frame(now){
  const y=SC.y,dy=Math.abs(y-S.lastY);S.lastY=y;S.vel+=(Math.min(dy,80)-S.vel)*.15;
  S.ph+=dt*.018+S.vel*.0006;
  S.tx+=(Math.sin(t*.21)*.6+S.px*.9-S.tx)*.04;S.ty+=(Math.cos(t*.17)*.4+S.py*.6-S.ty)*.04;
- const home=S.view==='home',a=Math.min(Math.max(y,0)/innerHeight,1);
+ const home=S.view==='home',a=Math.min(Math.max(y,0)/VH,1);
  let e=0,p=0;
- if(home){const jt=J.offsetTop,jh=J.offsetHeight,rel=y-jt;pin.style.transform=`translate3d(0,${Math.min(Math.max(rel,0),jh-innerHeight)}px,0)`;
-  e=Math.min(Math.max(1+rel/innerHeight,0),1);p=Math.min(Math.max(rel/(jh-innerHeight),0),1);
+ if(home){const jt=J.offsetTop,jh=J.offsetHeight,rel=y-jt;pin.style.transform=`translate3d(0,${Math.min(Math.max(rel,0),jh-VH)}px,0)`;
+  e=Math.min(Math.max(1+rel/VH,0),1);p=Math.min(Math.max(rel/(jh-VH),0),1);
   $('pg').style.width=(p*100)+'%';const k=Math.min(msEls.length-1,Math.floor(p*msEls.length*.999));
-  msEls.forEach((el,i)=>{const on=i===k&&rel>-innerHeight*.4?1:0;el._a+=(on-el._a)*.12;if(el._a<.01)el._a=0;el.style.opacity=el._a;el.style.transform=`translateY(${(1-el._a)*18}px)`})}
+  msEls.forEach((el,i)=>{const on=i===k&&rel>-VH*.4?1:0;el._a+=(on-el._a)*.12;if(el._a<.01)el._a=0;el.style.opacity=el._a;el.style.transform=`translateY(${(1-el._a)*18}px)`})}
  stepReveal();
  const want=PLACE[S.view];
  if(S.legs.length){const L=S.legs[0],v=VID[L.k];
@@ -232,7 +241,7 @@ function frame(now){
  if(S.view==='sos')sosTick(now);
  requestAnimationFrame(frame);
 }
-addEventListener('pointermove',e=>{S.px=e.clientX/innerWidth*2-1;S.py=e.clientY/innerHeight*2-1},{passive:true});
+addEventListener('pointermove',e=>{S.px=e.clientX/innerWidth*2-1;S.py=e.clientY/VH*2-1},{passive:true});
 
 /* ================= navigation and sheet ================= */
 const scrollMem={home:0,train:0};
@@ -243,12 +252,12 @@ function go(v){if(v===S.view)return;if(S.view!=='sos')scrollMem[S.view]=SC.y;clo
  const from=S.pName,to=PLACE[v];document.body.classList.toggle('hide-nav',v==='sos');S.view=v;
  if(from!==to&&gl){const legs=legsFor(from,to);if(legs.length&&legs.every(k=>VID[k]&&VID[k]._ok)&&(!to||(IMG[to]&&IMG[to+'D']))){fly(legs);if(v!=='sos')content.style.opacity=0}}
  if(v==='sos'){sosReset();refreshGlass();return}
- document.querySelectorAll('.tab button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+ document.querySelectorAll('.tab button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));lens(document.querySelector('.tab'));
  if(v==='train')renderTrain();if(v==='home')renderHome();refreshGlass();setScroll(scrollMem[v]||0)}
 document.querySelectorAll('.tab button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 $('sos').onclick=()=>go('sos');
 const sheet=$('sheet');
-function openSheet(html){sheet.innerHTML=html;sheet.classList.add('open');sheet.scrollTop=0;refreshGlass()}
+function openSheet(html){sheet.innerHTML=html;sheet.classList.add('open');sheet.scrollTop=0;ranges(sheet);refreshGlass()}
 function closeSheet(){sheet.classList.remove('open')}
 document.addEventListener('pointerdown',e=>{if(sheet.classList.contains('open')&&!sheet.contains(e.target)&&!e.target.closest('[data-keep]'))closeSheet()});
 
@@ -288,10 +297,10 @@ function openQuit(){const q=st.quit||{date:Date.now(),cpd:10,pack:20,price:340};
  <label class="note" style="display:block;margin-top:16px">Quit date and time</label><input type="datetime-local" class="field" id="qd" value="${loc}">
  <div class="frow" style="margin-top:12px"><div><label class="note">Cigarettes a day now</label>${stepperHTML('s-cpd',cpd,'a day')}</div><div><label class="note">Per pack</label>${stepperHTML('s-pk',pk,'per pack')}</div></div>
  <label class="note" style="display:block;margin-top:12px">Pack price (₹)</label><input class="field" id="qp" inputmode="decimal" value="${q.price}">
- <div class="slide" id="qslide"><i></i><div class="k">→</div><span>Slide to commit</span></div>${st.quit?'<button class="sbtn" id="qcancel">Cancel</button>':''}`;
+ <div class="slide" id="qslide"><i></i><div class="k">→</div><span>Slide to commit</span></div><button class="sbtn" id="qcancel">${st.quit?'Cancel':'Set up later'}</button>`;
  $('onb').classList.add('on');refreshGlass();
  bindStepper('s-cpd',()=>cpd,v=>cpd=v,1,1,80);bindStepper('s-pk',()=>pk,v=>pk=v,1,5,40);
- if($('qcancel'))$('qcancel').onclick=()=>{$('onb').classList.remove('on');refreshGlass()};
+ $('qcancel').onclick=()=>{$('onb').classList.remove('on');refreshGlass();if(!st.quit)toast('You can set your quit day from Home anytime')};
  slider($('qslide'),()=>{const d=new Date($('qd').value).getTime()||Date.now();const price=Math.max(1,+$('qp').value||340);
   const keepStart=st.quit&&st.quit.start||Date.now();if(!st.quit||st.quit.date!==d)st.seen=[];st.quit={date:d,cpd,pack:pk,price,start:keepStart};save();
   $('onb').classList.remove('on');refreshGlass();renderHome();toast(d>Date.now()?'Quit day set. Tapering starts now.':'Your smoke-free clock is running.')})}
@@ -515,7 +524,7 @@ $('report').onclick=()=>{const ws=weekStart(),we=new Date(+ws+7*D),pw=new Date(+
 const orb=$('orb'),tarc=$('tarc');
 const PAT={'478':[['Breathe in',4,1],['Hold',7,1],['Breathe out',8,0]],box:[['Breathe in',4,1],['Hold',4,1],['Breathe out',4,0],['Hold',4,0]]};let pat='478',B=null;
 function sosReset(){stopBreath();setMode('breathe');$('phase').textContent='Ready';$('ptime').textContent='3:00 · '+(pat==='478'?'4-7-8':'box')+' breathing';orb.style.transform='scale(.62)';tarc.style.strokeDashoffset=301.6;wx.fillStyle='#000';wx.fillRect(0,0,180,320);wDirty=true}
-function setMode(m){S.mode=m;document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));const w=m==='wipe';
+function setMode(m){S.mode=m;document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));setTimeout(()=>lens(document.querySelector('.seg')),0);const w=m==='wipe';
  $('wipe').hidden=!w;$('wipeinfo').hidden=!w;orb.style.display=w?'none':'';document.querySelector('.ph').style.display=w?'none':'';document.querySelector('.tring').style.display=w?'none':'';$('pat').style.display=w?'none':'';$('start').style.display=w?'none':'';refreshGlass()}
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 document.querySelectorAll('#pat button').forEach(b=>b.onclick=()=>{pat=b.dataset.p;document.querySelectorAll('#pat button').forEach(x=>x.classList.toggle('on',x===b));if(!B)sosReset()});
@@ -529,7 +538,7 @@ function sosTick(now){if(!B)return;const el=(now-B.t0)/1000,total=180;
  orb.style.transform=`scale(${sc})`;const ci=Math.floor(el/cyc)*10+i;if(ci!==B.last){B.last=ci;tone(nm==='Breathe in'?392:nm==='Breathe out'?294:330)}
  $('phase').textContent=nm;const left=Math.ceil(total-el);$('ptime').textContent=Math.ceil(du-tc)+' · '+Math.floor(left/60)+':'+pad(left%60)+' left';tarc.style.strokeDashoffset=301.6*(1-el/total)}
 const wz=$('wipe');let wdown=false;
-const wpt=e=>{const x=e.clientX/innerWidth*180,y=e.clientY/innerHeight*320,g=wx.createRadialGradient(x,y,0,x,y,34);g.addColorStop(0,'rgba(255,255,255,.75)');g.addColorStop(1,'rgba(255,255,255,0)');wx.fillStyle=g;wx.beginPath();wx.arc(x,y,34,0,7);wx.fill();wDirty=true};
+const wpt=e=>{const x=e.clientX/innerWidth*180,y=e.clientY/VH*320,g=wx.createRadialGradient(x,y,0,x,y,34);g.addColorStop(0,'rgba(255,255,255,.75)');g.addColorStop(1,'rgba(255,255,255,0)');wx.fillStyle=g;wx.beginPath();wx.arc(x,y,34,0,7);wx.fill();wDirty=true};
 wz.addEventListener('pointerdown',e=>{wdown=true;wz.setPointerCapture(e.pointerId);wpt(e)});wz.addEventListener('pointermove',e=>{if(wdown)wpt(e)});wz.addEventListener('pointerup',()=>wdown=false);
 setInterval(()=>{if(S.view!=='sos'||S.mode!=='wipe')return;wx.fillStyle='rgba(0,0,0,.035)';wx.fillRect(0,0,180,320);wDirty=true;const d=wx.getImageData(0,0,180,320).data;let s=0;for(let i=0;i<d.length;i+=16)s+=d[i];$('wpc').textContent=Math.round(s/(d.length/16)/255*100)},250);
 $('sosx').onclick=()=>{stopBreath();go(S.prev||'home')};
@@ -545,13 +554,13 @@ function openSettings(){const s=st.settings;
  openSheet(`<h3>Settings</h3><h4>Day and night</h4><div class="sol" id="sol"><button data-m="auto">Auto</button><button data-m="day">☀︎ Day</button><button data-m="night">☾ Night</button></div>
  <h4>Apple Health</h4><p>${st.health.last?'Last sync '+new Date(st.health.last).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Not synced yet'} · ${Object.keys(st.health.days).length} days stored</p><button class="sbtn" id="sh">Sync setup and status</button>
  <h4>Quit plan</h4><button class="sbtn" id="sq">Edit quit plan</button>
- <h4>Privacy</h4><button class="sbtn" id="sl">${localLock?'Turn off Face ID lock':'Turn on Face ID lock'}</button>
+ <h4>Privacy</h4><div class="swrow"><span>Face ID lock</span><button class="sw ${localLock?'on':''}" id="sl" aria-label="Face ID lock"><i></i></button></div>
  <h4>Backup</h4><p>An encrypted file you keep in iCloud Drive or Files. Do this weekly.</p><button class="sbtn" id="sx">Export backup</button><button class="sbtn" id="si">Restore from backup</button><input type="file" id="sif" accept=".json,application/json" hidden>
  <h4>Danger zone</h4><button class="hold" id="se"><span>Hold to erase everything</span></button>
  <p style="margin-top:16px;text-align:center">Health Tracker ${VERSION} · works offline</p>`);
- const sol=$('sol');const paint=()=>sol.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===s.night));paint();
+ const sol=$('sol');const paint=()=>{sol.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===s.night));lens(sol,s.night)};paint();
  sol.querySelectorAll('button').forEach(b=>b.onclick=()=>{s.night=b.dataset.m;save();paint();tone(b.dataset.m==='night'?330:520,.04)});
- $('sh').onclick=openHealth;$('sq').onclick=()=>{closeSheet();openQuit()};$('sl').onclick=toggleLock;$('sx').onclick=exportBackup;$('si').onclick=()=>$('sif').click();$('sif').onchange=importBackup;
+ $('sh').onclick=openHealth;$('sq').onclick=()=>{closeSheet();openQuit()};$('sl').onclick=e=>{e.currentTarget.classList.toggle('on');setTimeout(toggleLock,350)};$('sx').onclick=exportBackup;$('si').onclick=()=>$('sif').click();$('sif').onchange=importBackup;
  hold($('se'),2200,async()=>{try{await idb.del('vault');await idb.del('lock')}catch(e){}st=DEF();location.reload()},'Erased')}
 function openHealth(){const s=st.settings;
  openSheet(`<h3>Apple Health sync</h3><p>Your Shortcut sends Health data to your own Cloudflare Worker, and this app collects it. The guide is in the repo under docs.</p>
@@ -591,7 +600,7 @@ async function boot(){
   renderHome();await libReady;Object.assign(LIB,st.custom||{});mkPlan();
   if(!st.quit){openQuit()}else{const td=dayKey();if(st.lastOpen!==td){st.lastOpen=td;save();setTimeout(morning,500)}else checkMilestones()}
   sync(false);setInterval(()=>sync(false),10*60000);setInterval(checkMilestones,60000)};
- initGL();
+ initGL();setTimeout(()=>lens(document.querySelector('.tab')),300);document.fonts&&document.fonts.ready.then(()=>lens(document.querySelector('.tab')));
  if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 boot();
