@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.7.2';
+const VERSION='1.7.3';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -27,6 +27,13 @@ const DEF=()=>({v:1,name:'Sahil',age:33,quit:null,smokes:[],cravings:[],health:{
  workouts:{rotation:['Push','Pull','Legs'],target:4,plans:null,sessions:[],draft:null},habits:null,seen:[],
  settings:{night:'auto',worker:'',token:'',waterGoal:3000,proteinGoal:130,bar:20,wakeBuf:90,dutyUtc:true,nudges:false},outbox:[],lastOpen:''});
 let st=DEF();
+let undoSnap=null,undoTimer=0;
+function undo(label){const snap=JSON.stringify(st),t0=Date.now(),start=performance.now();setTimeout(()=>{const txt=toastAt>=start?toastEl.textContent:label;undoSnap={snap,t0};
+ toastEl.innerHTML='';const sp=document.createElement('span');sp.textContent=txt;const b=document.createElement('button');b.textContent='Undo';b.onclick=e=>{e.stopPropagation();doUndo()};toastEl.append(sp,b);
+ toastEl.classList.add('on','undo');refreshGlass();clearTimeout(toastT);toastT=setTimeout(()=>{toastEl.classList.remove('on','undo');undoSnap=null},5000)},0)}
+function doUndo(){if(!undoSnap)return;const cur=st.outbox||[],u=undoSnap;undoSnap=null;st=JSON.parse(u.snap);st.outbox=cur.filter(i=>i.t<u.t0);save();
+ toastEl.classList.remove('undo');toastEl.textContent='Undone';clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('on'),1400);tone(420,.04);
+ closeSheet();sceneFromData();renderHome();if(typeof mkPlan==='function'&&st.workouts.plans){mkPlan();renderTrain()}}
 let saveT=0;function save(){clearTimeout(saveT);saveT=setTimeout(saveNow,250)}
 async function saveNow(){if(mem||!KEY)return;try{await idb.put('vault',await seal(KEY,st))}catch(e){console.error(e)}}
 addEventListener('visibilitychange',()=>{if(document.hidden)saveNow();else{sync(false);tickHome()}});
@@ -36,7 +43,8 @@ async function loadVault(){try{await idb.open();KEY=await deviceKey();const v=aw
 
 /* ================= helpers ================= */
 const toastEl=$('toast');let toastT=0;
-function toast(t){toastEl.textContent=t;toastEl.classList.add('on');refreshGlass();clearTimeout(toastT);toastT=setTimeout(()=>{toastEl.classList.remove('on')},2600)}
+let toastAt=0,undoT=0;
+function toast(t){toastAt=performance.now();toastEl.classList.remove('undo');toastEl.textContent=t;toastEl.classList.add('on');refreshGlass();clearTimeout(toastT);toastT=setTimeout(()=>{toastEl.classList.remove('on')},2600)}
 let ac=null;function tone(f,v=.06){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.type='sine';g.gain.setValueAtTime(0,ac.currentTime);g.gain.linearRampToValueAtTime(v,ac.currentTime+.08);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+1.6);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+1.7)}catch(e){}}
 function chord(){tone(392);setTimeout(()=>tone(494),130);setTimeout(()=>tone(587),260);setTimeout(()=>tone(784),420)}
 function hold(el,ms,done,okText){if(!el)return;let t0=0,raf=0;const sp=el.querySelector('span'),txt=sp.textContent;
@@ -300,15 +308,15 @@ function openQuit(){const q=st.quit||{date:Date.now(),cpd:10,pack:20,price:340};
  slider($('qslide'),()=>{const d=new Date($('qd').value).getTime()||Date.now();const price=Math.max(1,+$('qp').value||340);
   const keepStart=st.quit&&st.quit.start||Date.now();if(!st.quit||st.quit.date!==d)st.seen=[];st.quit={date:d,cpd,pack:pk,price,start:keepStart};save();
   $('onb').classList.remove('on');refreshGlass();renderHome();toast(d>Date.now()?'Quit day set. Tapering starts now.':'Your smoke-free clock is running.')})}
-function logSmoke(){const q=quitStats();st.smokes.push({t:Date.now()});save();const n=st.smokes.filter(x=>dayKey(new Date(x.t))===dayKey()).length;
+function logSmoke(){undo('Cigarette logged');const q=quitStats();st.smokes.push({t:Date.now()});save();const n=st.smokes.filter(x=>dayKey(new Date(x.t))===dayKey()).length;
  if(q&&!q.pre)toast(`Logged. One slip doesn't undo ${Math.floor(q.freeDays)} days.`);else toast(`Logged · ${n} today`);renderHome();openTrigger(st.smokes[st.smokes.length-1])}
 function logEarlier(){const loc=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);let n=1;
  openSheet(`<h3>Log earlier cigarettes</h3><p>When</p><input class="field" type="datetime-local" id="et" value="${loc(Date.now()-3600000)}" max="${loc(Date.now())}"><div class="frow"><div><p>How many</p>${stepperHTML('en',1,'')}</div><div></div></div><p>What set it off (optional)</p><div class="chips" id="trig">${TRIG.map(t=>`<button>${t}</button>`).join('')}</div><button class="sbtn pri" id="esave">Save</button><button class="sbtn" id="stc">Cancel</button>`);
  bindStepper('en',()=>n,v=>{n=v},1,1,30);sheet.querySelectorAll('#trig button').forEach(b=>b.onclick=()=>b.classList.toggle('on'));$('stc').onclick=closeSheet;
- $('esave').onclick=()=>{const t=new Date($('et').value).getTime();if(!t||t>Date.now()){toast('Pick a time in the past');return}const trig=[...sheet.querySelectorAll('#trig .on')].map(b=>b.textContent);
+ $('esave').onclick=()=>{const t=new Date($('et').value).getTime();if(!t||t>Date.now()){toast('Pick a time in the past');return}undo('Logged');const trig=[...sheet.querySelectorAll('#trig .on')].map(b=>b.textContent);
   for(let i=0;i<n;i++)st.smokes.push(Object.assign({t:t-i*60000},trig.length?{trig}:{}));st.smokes.sort((a,b)=>a.t-b.t);save();closeSheet();toast(`Logged ${n} earlier`);sceneFromData();renderHome()}}
 function openTrigger(entry){openSheet(`<h3>What set it off?</h3><p>Knowing your triggers shows your danger hours.</p><div class="chips" id="trig">${TRIG.map(t=>`<button>${t}</button>`).join('')}</div><button class="sbtn pri" id="tsave">Save</button>`);
- sheet.querySelectorAll('#trig button').forEach(b=>b.onclick=()=>b.classList.toggle('on'));$('tsave').onclick=()=>{entry.trig=[...sheet.querySelectorAll('#trig .on')].map(b=>b.textContent);save();closeSheet();renderHome()}}
+ sheet.querySelectorAll('#trig button').forEach(b=>b.onclick=()=>b.classList.toggle('on'));$('tsave').onclick=()=>{undo('Trigger saved');entry.trig=[...sheet.querySelectorAll('#trig .on')].map(b=>b.textContent);save();closeSheet();renderHome()}}
 const TRIG=['Coffee','Stress','Driving','Social','Boredom','After a meal','Layover','Alcohol'];
 
 /* ================= Apple Health: scores and sync ================= */
@@ -360,16 +368,16 @@ function waterToday(){return st.intake.water[dayKey()]||0}
 function bindWater(){const el=$('liq');if(!el)return;let iv=0,add=0;const fill=el.querySelector('i'),lab=el.querySelector('b');
  const show=()=>{const v=waterToday()+add;fill.style.width=Math.min(100,v/st.settings.waterGoal*100)+'%';lab.textContent=nf(v)+' ml'};show();
  el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);add=0;clearInterval(iv);iv=setInterval(()=>{add+=50;show();if(add%250===0)tone(500+add/5,.03)},110)});
- const stop=()=>{clearInterval(iv);if(!add)return;const k=dayKey();st.intake.water[k]=(st.intake.water[k]||0)+add;outbox({type:'water',ml:add});toast(`+${add} ml water`);add=0;save();show()};
+ const stop=()=>{clearInterval(iv);if(!add)return;undo('Water logged');const k=dayKey();st.intake.water[k]=(st.intake.water[k]||0)+add;outbox({type:'water',ml:add});toast(`+${add} ml water`);add=0;save();show()};
  ['pointerup','pointercancel'].forEach(ev=>el.addEventListener(ev,stop))}
 
 
 /* ================= protein and daily stack ================= */
 function ensureHabits(){if(!st.habits)st.habits={items:[{id:'multi',n:'Multivitamin'},{id:'vitd',n:'Vitamin D'},{id:'omega',n:'Omega-3'},{id:'creatine',n:'Creatine 5 g'},{id:'stretch',n:'Stretch 10 min'},{id:'steps',n:'8,000 steps'}],log:{}};return st.habits}
 const proteinToday=()=>(st.intake.protein||{})[dayKey()]||0;
-function addProtein(g){st.intake.protein=st.intake.protein||{};const k=dayKey(),v=Math.max(0,(st.intake.protein[k]||0)+g);const real=v-(st.intake.protein[k]||0);st.intake.protein[k]=v;if(real>0)outbox({type:'protein',g:real});save()}
+function addProtein(g){undo(g>0?`+${g} g protein`:'Protein removed');st.intake.protein=st.intake.protein||{};const k=dayKey(),v=Math.max(0,(st.intake.protein[k]||0)+g);const real=v-(st.intake.protein[k]||0);st.intake.protein[k]=v;if(real>0)outbox({type:'protein',g:real});save()}
 function habitStreak(id){const L=ensureHabits().log;let n=0,d=new Date();if(!(L[dayKey(d)]||[]).includes(id))d=new Date(+d-D);while((L[dayKey(d)]||[]).includes(id)){n++;d=new Date(+d-D)}return n}
-function toggleHabit(id){const H=ensureHabits(),k=dayKey(),a=H.log[k]=H.log[k]||[];const i=a.indexOf(id);if(i>=0)a.splice(i,1);else a.push(id);save();
+function toggleHabit(id){undo('Stack updated');const H=ensureHabits(),k=dayKey(),a=H.log[k]=H.log[k]||[];const i=a.indexOf(id);if(i>=0)a.splice(i,1);else a.push(id);save();
  if(i<0){tone(620,.04);if(H.items.every(it=>a.includes(it.id))){let n=0,d=new Date();while(H.items.every(it=>(H.log[dayKey(d)]||[]).includes(it.id))){n++;d=new Date(+d-D)}setTimeout(()=>{chord();toast(`Full stack · ${n} day${n>1?'s':''} in a row`)},200)}}}
 function habitWeek(){const H=st.habits;if(!H||!Object.keys(H.log).length)return null;let tot=0,done=0;const miss={};
  for(let i=0;i<7;i++){const k=dayKey(new Date(Date.now()-i*D)),a=H.log[k]||[];H.items.forEach(it=>{tot++;if(a.includes(it.id))done++;else miss[it.n]=(miss[it.n]||0)+1})}
@@ -388,13 +396,13 @@ function dayDetail(d){const ss=st.workouts.sessions.filter(x=>x.d===d);if(d>dayK
   sheet.querySelectorAll('#pt button').forEach(b=>b.onclick=()=>editSession(d,null,b.dataset.t));$('stc').onclick=closeSheet;return}
  const s=ss[0];openSheet(`<h3>${s.day} · ${fmtDay(d)}</h3>`+s.ex.map(e=>`<h4>${esc(e.nm)}</h4><p class="num">${e.sets.map(([w,r,rir])=>(w?w+' kg × ':'')+r+(rir!=null?` (${rir} left)`:'')).join(' · ')}</p>`).join('')+`<button class="sbtn" id="sed">Edit session</button><button class="hold" id="sdel"><span>Hold to delete session</span></button><button class="sbtn" id="stc">Close</button>`);
  $('sed').onclick=()=>editSession(d,s,s.day);$('stc').onclick=closeSheet;
- hold($('sdel'),1000,()=>{st.workouts.sessions=st.workouts.sessions.filter(x=>x!==s);save();setTimeout(()=>{closeSheet();renderTrain()},600)},'Deleted')}
+ hold($('sdel'),1000,()=>{undo('Session deleted');st.workouts.sessions=st.workouts.sessions.filter(x=>x!==s);save();setTimeout(()=>{closeSheet();renderTrain()},600)},'Deleted')}
 function editSession(d,sess,type){let rows=sess?sess.ex.map(e=>({id:e.id,nm:e.nm,w:e.sets[0]?e.sets[0][0]:0,r:e.sets[0]?e.sets[0][1]:8,n:e.sets.length})):(st.workouts.plans[type]||[]).map(p=>{const it=mkItem(p);return {id:p.id,nm:p.nm,w:it.w0,r:it.reps,n:p.sets}});
  const draw=()=>{openSheet(`<h3>${sess?'Edit':'Log'} ${type} · ${fmtDay(d)}</h3><p>Weight × reps × sets. Set sets to 0 to leave an exercise out.</p>${rows.map((x,i)=>`<div class="pe"><b>${esc(x.nm)}</b><div class="pe3"><label>kg<input class="field" inputmode="decimal" data-i="${i}" data-k="w" value="${x.w}"></label><label>reps<input class="field" inputmode="numeric" data-i="${i}" data-k="r" value="${x.r}"></label><label>sets<input class="field" inputmode="numeric" data-i="${i}" data-k="n" value="${x.n}"></label></div></div>`).join('')}
   <button class="sbtn" id="padd">+ Add exercise</button><button class="sbtn pri" id="psave">Save session</button>`);
   sheet.querySelectorAll('.pe input').forEach(inp=>inp.oninput=()=>{rows[+inp.dataset.i][inp.dataset.k]=+inp.value||0});
   $('padd').onclick=()=>{closeSheet();spotlight(p=>{rows.push({id:p.id,nm:p.nm,w:0,r:10,n:3});draw()})};
-  $('psave').onclick=()=>{const ex=rows.filter(x=>x.n>0).map(x=>({id:x.id,nm:x.nm,sets:Array.from({length:x.n},()=>[x.w,x.r,null])}));if(!ex.length){toast('Add at least one set');return}
+  $('psave').onclick=()=>{undo('Session saved');const ex=rows.filter(x=>x.n>0).map(x=>({id:x.id,nm:x.nm,sets:Array.from({length:x.n},()=>[x.w,x.r,null])}));if(!ex.length){toast('Add at least one set');return}
    if(sess){sess.ex=ex}else st.workouts.sessions.push({d,day:type,ex});st.workouts.sessions.sort((a,b)=>a.d<b.d?-1:1);save();closeSheet();toast('Session saved');renderTrain()}};draw()}
 
 /* ================= check-in: weight and mood ================= */
@@ -452,10 +460,10 @@ async function shareRecap(){const w=weekStats(),c=document.createElement('canvas
 function bindHomeExtras(){
  bindStepper('ckw',()=>ckW,v=>{ckW=v},.1,30,250);
  const m=$('ckm');if(m){setTimeout(()=>lens(m),0);m.querySelectorAll('button').forEach(b=>b.onclick=()=>{ckM=+b.dataset.i;m.querySelectorAll('button').forEach(y=>y.classList.toggle('on',y===b));lens(m);tone(500+ckM*40,.03)})}
- if($('cksave'))$('cksave').onclick=e=>{const k=dayKey(),prev=st.body[k]||{};st.body[k]={kg:+(+ckW).toFixed(1),mood:ckM};save();if(prev.kg!==st.body[k].kg)outbox({type:'weight',kg:st.body[k].kg});e.target.classList.add('ok');e.target.textContent='Saved';tone(660);setTimeout(renderHome,700)};
+ if($('cksave'))$('cksave').onclick=e=>{undo('Check-in saved');const k=dayKey(),prev=st.body[k]||{};st.body[k]={kg:+(+ckW).toFixed(1),mood:ckM};save();if(prev.kg!==st.body[k].kg)outbox({type:'weight',kg:st.body[k].kg});e.target.classList.add('ok');e.target.textContent='Saved';tone(660);setTimeout(renderHome,700)};
  drawWeight();drawVo2();
  if($('dadd'))$('dadd').onclick=()=>dutyForm();if($('dlist'))$('dlist').onclick=dutyList;
- const jr=$('jr');if(jr)jr.querySelectorAll('button').forEach(b=>b.onclick=()=>{const k=dayKey(),a=st.journal[k]=st.journal[k]||[],t=b.textContent,i=a.indexOf(t);if(i>=0)a.splice(i,1);else a.push(t);b.classList.toggle('on');tone(540,.03);save()});
+ const jr=$('jr');if(jr)jr.querySelectorAll('button').forEach(b=>b.onclick=()=>{undo('Journal updated');const k=dayKey(),a=st.journal[k]=st.journal[k]||[],t=b.textContent,i=a.indexOf(t);if(i>=0)a.splice(i,1);else a.push(t);b.classList.toggle('on');tone(540,.03);save()});
  if($('share'))$('share').onclick=shareRecap}
 
 
@@ -495,13 +503,13 @@ function dutyCard(){const d=nextDuty();if(!d)return card('duty',`<h2>Pilot mode<
  return card('duty',`<h2>${on?'On duty':'Next duty'}${z.a?` · ${z.a}${z.b&&z.b!==z.a?' → '+z.b:''}`:''}<span>${sub}</span></h2><div class="tline">${p.steps.map(r=>`<div class="${r.k}${r.t<now?' past':''}"><b class="num">${fmtL(r.t,r.o)}</b><span>${r.x}${z.roster&&r.o!==z.o0?` <em>${z.b} time</em>`:''}</span></div>`).join('')}</div>${p.tips.map(t=>`<div class="tip">${t}</div>`).join('')}<button class="cta" id="dlist">Duties</button>`)}
 function dutyList(){const ds=(st.duties||[]).filter(d=>d.rel>Date.now()-2*D).sort((a,b)=>a.rep-b.rep);
  openSheet(`<h3>Duties</h3><p>Shown in local time at each airport, with UTC for checking against the roster. Duty nights stay out of your recovery baseline.</p>${ds.length?ds.map(d=>`<div class="drow"><div><b>${fmtL(d.rep,dz(d).o0)}${dz(d).a?' '+dz(d).a:''}</b> <span>${new Date(d.rep).getDate()} ${new Date(d.rep).toLocaleDateString('en-GB',{month:'short'})} · ${fmtZ(d.rep)}</span><br><span>${d.lbl?esc(d.lbl)+' · ':''}release ${fmtL(d.rel,dz(d).o1)}${dz(d).b?' '+dz(d).b:''} · ${tzTxt(d.tz)}${d.lay?' · '+d.lay+' night layover':''}${isNight(d)?' · night':''}</span></div><button data-id="${d.id}" aria-label="Delete duty">✕</button></div>`).join(''):'<p class="note">No upcoming duties.</p>'}<button class="sbtn pri" id="dimp">Import roster PDF</button><input type="file" id="dimf" accept="application/pdf,.pdf" hidden><button class="sbtn" id="dnew">Add a duty by hand</button><button class="sbtn" id="stc">Close</button>`);
- sheet.querySelectorAll('.drow button').forEach(b=>b.onclick=()=>{st.duties=st.duties.filter(d=>d.id!==b.dataset.id);save();dutyList();renderHome()});$('dnew').onclick=()=>dutyForm();$('stc').onclick=closeSheet;$('dimp').onclick=()=>$('dimf').click();$('dimf').onchange=e=>{const f=e.target.files[0];if(f)importRoster(f)}}
+ sheet.querySelectorAll('.drow button').forEach(b=>b.onclick=()=>{undo('Duty deleted');st.duties=st.duties.filter(d=>d.id!==b.dataset.id);save();dutyList();renderHome()});$('dnew').onclick=()=>dutyForm();$('stc').onclick=closeSheet;$('dimp').onclick=()=>$('dimf').click();$('dimf').onchange=e=>{const f=e.target.files[0];if(f)importRoster(f)}}
 const loadScript=src=>new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`))return res();const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=()=>rej(new Error('Could not load '+src));document.head.appendChild(sc)});
 async function importRoster(file){toast('Reading roster…');try{await loadScript('js/pdf/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='js/pdf/pdf.worker.min.js';await loadScript('js/roster.js');
  const ds=await Roster.read(new Uint8Array(await file.arrayBuffer()),'BOM');if(!ds.length){toast('No duties found in that PDF');return}
  const up=ds.filter(d=>d.rel>Date.now()-2*D);
  openSheet(`<h3>Roster</h3><p>Found ${ds.length} duties${up.length<ds.length?`, ${up.length} still ahead`:''}. Times read as UTC and shown in local time at each airport.</p>${ds.map(d=>{const z=dz(d);return `<div class="drow"><div><b>${fmtL(d.rep,z.o0)} ${z.a}</b> <span>${new Date(d.rep).getUTCDate()} ${new Date(d.rep).toLocaleDateString('en-GB',{month:'short'})} · ${fmtZ(d.rep)}</span><br><span>${esc(d.lbl)} · release ${fmtL(d.rel,z.o1)} ${z.b}</span></div></div>`}).join('')}<button class="sbtn pri" id="rsave">Add these duties</button><button class="sbtn" id="stc">Cancel</button>`);
- $('stc').onclick=closeSheet;$('rsave').onclick=()=>{const a=Math.min(...ds.map(d=>d.rep))-3600000,b=Math.max(...ds.map(d=>d.rel))+3600000;
+ $('stc').onclick=closeSheet;$('rsave').onclick=()=>{undo('Roster added');const a=Math.min(...ds.map(d=>d.rep))-3600000,b=Math.max(...ds.map(d=>d.rel))+3600000;
   st.duties=(st.duties||[]).filter(d=>!(d.rep>=a&&d.rep<=b&&(d.src==='roster'||ds.some(x=>Math.abs(x.rep-d.rep)<3600000)))).filter(d=>d.rel>Date.now()-30*D);
   ds.forEach(d=>st.duties.push(Object.assign({id:Math.random().toString(36).slice(2,9)},d)));save();closeSheet();toast(`Added ${ds.length} duties`);renderHome()}}
  catch(e){toast('Could not read roster · '+e.message)}}
@@ -511,7 +519,7 @@ function dutyForm(){let utc=st.settings.dutyUtc!==false;const loc=t=>(utc?new Da
  bindStepper('dtz',()=>tz,v=>{tz=v},.5,-12,14,tzTxt);bindStepper('dlay',()=>lay,v=>{lay=v},1,0,10);
  $('dutc').onclick=e=>{const a=parse($('drep').value),b=parse($('drel').value);utc=!utc;st.settings.dutyUtc=utc;save();e.currentTarget.classList.toggle('on',utc);if(a)$('drep').value=loc(a);if(b)$('drel').value=loc(b)};
  $('stc').onclick=closeSheet;$('dsave').onclick=()=>{const rep=parse($('drep').value),rel=parse($('drel').value);if(!rep||!rel||rel<=rep){toast('Release must be after report');return}
-  st.duties=(st.duties||[]).filter(d=>d.rel>Date.now()-30*D);st.duties.push({id:Math.random().toString(36).slice(2,9),rep,rel,tz,lay});save();toast('Duty saved');closeSheet();renderHome()}}
+  undo('Duty saved');st.duties=(st.duties||[]).filter(d=>d.rel>Date.now()-30*D);st.duties.push({id:Math.random().toString(36).slice(2,9),rep,rel,tz,lay});save();toast('Duty saved');closeSheet();renderHome()}}
 
 /* ================= recovery-aware training ================= */
 function liteMode(){const W=st.workouts;if(W.deload&&W.deload>Date.now())return 'deload';const sc=scores();if(sc&&sc.isToday&&sc.recovery!=null&&sc.recovery<34&&W.full!==dayKey())return 'red';return ''}
@@ -590,7 +598,7 @@ function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
  cards=[...$('dash').querySelectorAll('.card')];cards.forEach(c=>{if(revealed.has(c.dataset.id)){c._a=1;c.style.opacity=1}else c._a=0});
  if($('gohealth'))$('gohealth').onclick=openHealth;if($('goquit'))$('goquit').onclick=openQuit;
  hold($('hsmoke'),900,logSmoke,'Logged');if($('esmoke'))$('esmoke').onclick=logEarlier;bindWater();
- $('caf').querySelectorAll('button').forEach(b=>b.onclick=()=>{const mg=+b.dataset.mg;st.intake.caf.push({t:Date.now(),mg});outbox({type:'caffeine',mg});save();b.classList.add('on');tone(600,.04);setTimeout(()=>renderHome(),350)});
+ $('caf').querySelectorAll('button').forEach(b=>b.onclick=()=>{const mg=+b.dataset.mg;undo(`+${mg} mg caffeine`);st.intake.caf.push({t:Date.now(),mg});outbox({type:'caffeine',mg});save();b.classList.add('on');tone(600,.04);setTimeout(()=>renderHome(),350)});
  $('pro').querySelectorAll('button').forEach(b=>b.onclick=()=>{addProtein(+b.dataset.g);tone(560,.03);renderHome()});
  $('dash').querySelectorAll('.hb').forEach(b=>b.onclick=()=>{toggleHabit(b.dataset.id);b.classList.toggle('on');setTimeout(renderHome,450)});$('habedit').onclick=editHabits;
  bindHomeExtras();
@@ -675,7 +683,7 @@ function drawHist(i){const x=plan[i],ss=st.workouts.sessions.map(s=>s.ex.find(e=
  if(ss.length<2){svg.outerHTML='<p class="note">History appears after two sessions.</p>';return}
  const vs=ss.map(e=>Math.max(...e.sets.map(([w,r])=>w*(1+r/30))));const mn=Math.min(...vs),mx=Math.max(...vs)+.01;
  figure(svg,(W,Hh)=>{const pts=vs.map((v,k)=>[k/(vs.length-1)*(W-8)+4,(1-(v-mn)/(mx-mn))*(Hh-16)+6]);return `<path d="${pts.map((p,k)=>(k?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ')}" fill="none" stroke="#f2c27b" stroke-width="2"/><text x="4" y="${Hh-1}" fill="rgba(246,243,236,.6)" font-size="10">Estimated 1-rep max · ${Math.round(vs[0])} → ${Math.round(vs[vs.length-1])} kg</text>`})}
-function logSet(i){const x=plan[i];if(x.done.length<x.sets){x.done.push({w:x.w,r:x.reps,rir:x.rir??2});tone(520+x.done.length*60,.04);if(x.id!=='zone2'){const L=LIB[x.id];startRest(L&&L.type==='compound'?120:75)}}saveDraft();renderTrain()}
+function logSet(i){const x=plan[i];if(x.done.length<x.sets){undo(`Set ${x.done.length+1} logged`);x.done.push({w:x.w,r:x.reps,rir:x.rir??2});tone(520+x.done.length*60,.04);if(x.id!=='zone2'){const L=LIB[x.id];startRest(L&&L.type==='compound'?120:75)}}saveDraft();renderTrain()}
 let RT={end:0,iv:0};
 function startRest(sec){RT.end=Date.now()+sec*1000;const el=$('rest');el.classList.add('on');refreshGlass();clearInterval(RT.iv);RT.iv=setInterval(tickRest,250);tickRest()}
 function tickRest(){const left=Math.ceil((RT.end-Date.now())/1000),el=$('rest');if(left<=0){clearInterval(RT.iv);el.classList.remove('on');refreshGlass();chord();toast('Rest done · next set');return}$('rt').textContent=Math.floor(left/60)+':'+pad(left%60)}
@@ -721,7 +729,7 @@ $('tpl').onclick=()=>{const W=st.workouts,day=selType;let tg=W.target;
  if($('savetpl'))$('savetpl').onclick=e=>{W.plans[day]=plan.map(x=>({id:x.id,nm:x.nm,sets:x.sets,rg:x.rg}));save();e.target.classList.add('ok');e.target.textContent='Saved';tone(660)};
  $('resettpl').onclick=e=>{W.plans=null;ensurePlans();save();e.target.classList.add('ok');e.target.textContent='Restored'};$('tdone').onclick=closeSheet};
 hold($('finish'),1000,finishWorkout,'Workout saved');
-function finishWorkout(){const ex=plan.filter(x=>x.done.length).map(x=>({id:x.id,nm:x.nm,sets:x.done.map(s=>[s.w,s.r,s.rir])}));
+function finishWorkout(){undo('Workout saved');const ex=plan.filter(x=>x.done.length).map(x=>({id:x.id,nm:x.nm,sets:x.done.map(s=>[s.w,s.r,s.rir])}));
  if(!ex.length){toast('Log at least one set first');return}
  let pr=null;plan.forEach(x=>{if(x.id==='zone2'||!x.last.length)return;const ml=Math.max(...x.last);x.done.forEach(d=>{const g=d.w>x.w0?['w',d.w-x.w0]:d.w===x.w0&&d.r>ml?['r',d.r-ml]:null;if(g&&(!pr||d.w>pr.d.w))pr={x,d,g}})});
  const sess={d:dayKey(),day:selType,ex};if(liteMode()==='deload')sess.dl=1;st.workouts.sessions.push(sess);st.workouts.draft=null;save();
@@ -823,7 +831,7 @@ $('sosx').onclick=()=>{stopBreath();go(S.prev||'home')};
 $('done').onclick=()=>{stopBreath();const n=st.cravings.filter(c=>c.beaten).length+1;
  openSheet(`<h3>Craving beaten</h3><p>That's ${n} so far. What set it off?</p><div class="chips" id="trig">${TRIG.map(t=>`<button>${t}</button>`).join('')}</div><label>How strong was it <b id="iv">6</b><input type="range" min="1" max="10" value="6" id="ir"></label><button class="sbtn pri" id="savec">Save</button>`);
  sheet.querySelectorAll('#trig button').forEach(b=>b.onclick=()=>b.classList.toggle('on'));$('ir').oninput=e=>$('iv').textContent=e.target.value;
- $('savec').onclick=()=>{st.cravings.push({t:Date.now(),trig:[...sheet.querySelectorAll('#trig .on')].map(b=>b.textContent),i:+$('ir').value,beaten:true});save();closeSheet();tone(660);go(S.prev||'home')}};
+ $('savec').onclick=()=>{undo('Craving logged');st.cravings.push({t:Date.now(),trig:[...sheet.querySelectorAll('#trig .on')].map(b=>b.textContent),i:+$('ir').value,beaten:true});save();closeSheet();tone(660);go(S.prev||'home')}};
 
 /* ================= settings, backup, lock ================= */
 const b64=u=>btoa(String.fromCharCode(...new Uint8Array(u))),ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -851,7 +859,7 @@ function openHealth(){const s=st.settings;
  <button class="sbtn pri" id="hs">Save and sync now</button><p>${st.outbox.length?st.outbox.length+' item(s) waiting to go to Apple Health.':'Nothing waiting to go to Apple Health.'}</p>
  <h4>No Worker yet?</h4><p>Paste the JSON your Shortcut produces, or Health Auto Export JSON.</p><textarea class="field" id="hp" placeholder='{"days":[{"date":"2026-12-11","rhr":58,"hrv":52,"sleep_min":430}]}'></textarea><button class="sbtn" id="hpi">Import pasted data</button>`);
  $('hs').onclick=async e=>{s.worker=$('hw').value.trim();s.token=$('ht').value.trim();save();e.target.textContent='Syncing…';await sync(true);e.target.textContent='Save and sync now'};
- $('hpi').onclick=()=>{try{const n=mergeHealth(JSON.parse($('hp').value));save();toast(`Imported ${n} day${n===1?'':'s'}`);renderHome();closeSheet()}catch(e){toast('That is not valid JSON')}}}
+ $('hpi').onclick=()=>{undo('Health data imported');try{const n=mergeHealth(JSON.parse($('hp').value));save();toast(`Imported ${n} day${n===1?'':'s'}`);renderHome();closeSheet()}catch(e){toast('That is not valid JSON')}}}
 async function passKey(pass,salt){const base=await crypto.subtle.importKey('raw',te.encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:210000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
 function askPass(title,cb){openSheet(`<h3>${title}</h3><p>Choose a passphrase you will remember. Without it the backup cannot be opened, by anyone.</p><input type="password" class="field" id="pp" placeholder="Passphrase"><button class="sbtn pri" id="ppok">Continue</button>`);
  $('ppok').onclick=()=>{const p=$('pp').value;if(p.length<6){toast('Use at least 6 characters');return}cb(p)}}

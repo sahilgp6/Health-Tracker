@@ -254,7 +254,7 @@ textarea.field{height:110px;padding:10px 14px;font-size:13px}
 @keyframes fu{0%{opacity:0;transform:translateY(12px)}100%{opacity:1;transform:none}}
 @keyframes sw{to{transform:translateX(75%)}}
 .toast{position:fixed;z-index:20;left:50%;top:calc(100vh - env(safe-area-inset-bottom) - 196px);top:calc(100lvh - env(safe-area-inset-bottom) - 196px);transform:translate(-50%,20px);opacity:0;pointer-events:none;padding:10px 16px;border-radius:99px;font-size:14px;font-weight:500;transition:transform .5s cubic-bezier(.34,1.56,.64,1),opacity .3s;white-space:nowrap}
-.toast.on{transform:translate(-50%,0);opacity:1}
+.toast.on{transform:translate(-50%,0);opacity:1}.toast.undo{pointer-events:auto;display:flex;align-items:center;gap:14px;padding:6px 6px 6px 16px}.toast.undo button{height:32px;padding:0 14px;border-radius:16px;background:var(--gold);color:#1b1b1b;font-weight:600;font-size:14px}
 /* card stack */
 .stack{position:relative;margin-top:22px;transition:height .55s cubic-bezier(.34,1.3,.64,1)}
 .stk-h{font-size:13px;font-weight:500;color:var(--dim);display:flex;justify-content:space-between;padding:0 6px 10px;text-shadow:0 1px 8px rgba(0,0,0,.5)}
