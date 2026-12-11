@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.2.0';
+const VERSION='1.2.1';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -55,7 +55,7 @@ function slider(el,done){const k=el.querySelector('.k'),fill=el.querySelector('i
  el.addEventListener('touchmove',e=>{if(on){e.preventDefault();move(e.touches[0].clientX)}},{passive:false});
  el.addEventListener('touchend',end);el.addEventListener('touchcancel',end);
  el.addEventListener('mousedown',e=>{start(e.clientX);const mm=ev=>move(ev.clientX),mu=()=>{end();removeEventListener('mousemove',mm);removeEventListener('mouseup',mu)};addEventListener('mousemove',mm);addEventListener('mouseup',mu)})}
-function lens(c,mode){if(!c)return;let L=c.querySelector('.lens');if(!L){L=document.createElement('i');L.className='lens';if(!c.classList.contains('sol')){L.classList.add('glass');L.dataset.fix='2';L.dataset.r=c.classList.contains('seg')?'14':'21'}c.prepend(L)}
+function lens(c,mode){if(!c)return;let L=c.querySelector('.lens');if(!L){L=document.createElement('i');L.className='lens';if(c.classList.contains('dsel')){L.style.background='var(--gold)'}else if(!c.classList.contains('sol')){L.classList.add('glass');L.dataset.fix='2';L.dataset.r=c.classList.contains('seg')?'14':'21'}c.prepend(L)}
  const on=c.querySelector('button.on');if(!on)return;L.style.width=on.offsetWidth+'px';L.style.transform=`translateX(${on.offsetLeft}px)`;if(mode)L.className='lens '+mode;refreshGlass()}
 function ranges(root){root.querySelectorAll('input[type=range]').forEach(r=>{const f=()=>r.style.setProperty('--v',(r.value-r.min)/(r.max-r.min)*100+'%');f();r.addEventListener('input',f)})}
 function stepperHTML(id,val,unit){return `<div class="stepper" id="${id}"><button data-d="-1" aria-label="Less">−</button><b class="num"><span class="rv">${val}</span><small>${unit}</small></b><button data-d="1" aria-label="More">+</button></div>`}
@@ -416,14 +416,15 @@ const DAYS=['Push','Pull','Legs','Cardio','Rest'];
 function ensurePlans(){const W=st.workouts;if(!W.plans){W.plans={};for(const [k,v] of Object.entries(TPL))W.plans[k]=v.map(([id,nm,sets,rg])=>({id,nm,sets,rg}))}}
 const todayIdx=()=>(new Date().getDay()+6)%7;let selDay=todayIdx(),hotel=false,plan=[],openIdx=-1;
 function lastFor(id){const ss=st.workouts.sessions;for(let i=ss.length-1;i>=0;i--){const e=ss[i].ex.find(x=>x.id===id);if(e&&e.sets.length)return e}return null}
-function mkItem(p){const L=lastFor(p.id),seed=SEED[p.id],bw=LIB[p.id]&&LIB[p.id].equipment==='bodyweight';
- const lw=L?Math.max(...L.sets.map(s=>s[0])):seed?seed[0]:bw||p.id==='zone2'?0:10;const last=L?L.sets.filter(s=>s[0]===lw).map(s=>s[1]):seed?seed[1]:[];
+const START={barbell:20,dumbbell:10,cable:20,machine:20,kettlebell:12,band:0,bodyweight:0,other:10};
+function mkItem(p){const L=lastFor(p.id),eq=LIB[p.id]?LIB[p.id].equipment:'other';
+ const lw=L?Math.max(...L.sets.map(s=>s[0])):p.id==='zone2'?0:(START[eq]??10);const last=L?L.sets.filter(s=>s[0]===lw).map(s=>s[1]):[];
  const [lo,hi]=String(p.rg||'8-12').split('-').map(Number);const hit=hi&&p.id!=='zone2'&&last.length>=p.sets&&last.every(r=>r>=hi),miss=lo&&p.id!=='zone2'&&last.filter(r=>r<lo).length>=2;
- return {id:p.id,nm:p.nm,sets:p.sets,rg:p.rg,w0:lw,w:hit?lw+2.5:lw,last,reps:lo||last[0]||10,done:[],sug:hit?`All sets hit ${hi} last time · weight up 2.5 kg`:miss?`Missed ${lo} reps last time · same weight, own the reps`:''}}
+ return {id:p.id,nm:p.nm,sets:p.sets,rg:p.rg,w0:lw,w:hit?lw+2.5:lw,last,reps:lo||last[0]||10,done:[],sug:hit?`All sets hit ${hi} last time · weight up 2.5 kg`:miss?`Missed ${lo} reps last time · same weight, own the reps`:(!L&&p.id!=='zone2'?'First time · set your working weight, then log':'')}}
 function mkPlan(){ensurePlans();const W=st.workouts,day=W.split[selDay];
- if(selDay===todayIdx()&&W.draft&&W.draft.d===dayKey()&&W.draft.day===day){plan=W.draft.plan;hotel=!!W.draft.hotel;return}
+ if(selDay===todayIdx()&&W.draft&&W.draft.v===2&&W.draft.d===dayKey()&&W.draft.day===day){plan=W.draft.plan;hotel=!!W.draft.hotel;return}
  plan=(W.plans[day]||[]).map(mkItem);if(hotel)applyHotel()}
-function saveDraft(){if(selDay===todayIdx()){st.workouts.draft={d:dayKey(),day:st.workouts.split[selDay],plan,hotel};save()}}
+function saveDraft(){if(selDay===todayIdx()){st.workouts.draft={v:2,d:dayKey(),day:st.workouts.split[selDay],plan,hotel};save()}}
 function applyHotel(){plan=plan.map(x=>{const L=LIB[x.id];if(!L||['dumbbell','bodyweight'].includes(L.equipment))return x;const alt=LIB[L.alternatives[0]];
  return alt?Object.assign({},mkItem({id:alt.id,nm:alt.name,sets:x.sets,rg:alt.suggested_rep_range}),{sug:'Swapped for hotel gym'}):x})}
 const wt=x=>x.id==='zone2'?'':x.w?x.w+' kg':'Bodyweight';
@@ -478,12 +479,12 @@ function pickExercise(onPick){openSheet(`<h3>Add exercise</h3><input type="searc
    st.custom=st.custom||{};st.custom[id]=LIB[id];save();onPick({id,nm:n,sets:3,rg:'8-12'})}}}
 $('addex').onclick=()=>spotlight(p=>{plan.push(mkItem(p));closeSheet();saveDraft();renderTrain();toast('Added '+p.nm)});
 $('hotel').onclick=()=>{hotel=!hotel;if(hotel)applyHotel();else{st.workouts.draft=null;mkPlan()}saveDraft();renderTrain()};
-$('tpl').onclick=()=>{const W=st.workouts,day=W.split[selDay];
- openSheet(`<h3>Edit plan</h3><h4>Weekly split · tap a day to change it</h4><div class="chips" id="split">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d,i)=>`<button data-i="${i}">${d} · ${W.split[i]}</button>`).join('')}</div>
- ${day!=='Rest'?`<h4>${day} day</h4><p>Today's list, in its current order, becomes your ${day} plan. Weights carry over from your history.</p><button class="sbtn pri" id="savetpl">Save today's list as the ${day} plan</button>`:''}<button class="sbtn" id="resettpl">Restore the default plans</button>`);
- sheet.querySelectorAll('#split button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;W.split[i]=DAYS[(DAYS.indexOf(W.split[i])+1)%DAYS.length];b.textContent=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i]+' · '+W.split[i];save();if(i===selDay){st.workouts.draft=null;mkPlan()}renderTrain()});
+$('tpl').onclick=()=>{const W=st.workouts,day=W.split[selDay],DN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+ openSheet(`<h3>Edit plan</h3><p>Pick what each day is. Days you don't train, set to Rest.</p>${DN.map((d,i)=>`<div class="drow"><span>${d}</span><div class="dsel" data-i="${i}">${DAYS.map(t=>`<button data-t="${t}" class="${W.split[i]===t?'on':''}">${t}</button>`).join('')}</div></div>`).join('')}
+ ${day!=='Rest'?`<h4>${day} day exercises</h4><p>Edit today's list (add, swap, remove, reorder), then save it as your ${day} plan.</p><button class="sbtn pri" id="savetpl">Save today's list as the ${day} plan</button>`:''}<button class="sbtn" id="resettpl">Restore the default plans</button><button class="sbtn" id="tdone">Done</button>`);
+ sheet.querySelectorAll('.dsel').forEach(g=>{lens(g);g.querySelectorAll('button').forEach(b=>b.onclick=()=>{const i=+g.dataset.i;W.split[i]=b.dataset.t;g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));lens(g);tone(520,.03);save();if(i===selDay){st.workouts.draft=null;mkPlan()}renderTrain()})});
  if($('savetpl'))$('savetpl').onclick=e=>{W.plans[day]=plan.map(x=>({id:x.id,nm:x.nm,sets:x.sets,rg:x.rg}));save();e.target.classList.add('ok');e.target.textContent='Saved';tone(660)};
- $('resettpl').onclick=e=>{W.plans=null;ensurePlans();save();e.target.classList.add('ok');e.target.textContent='Restored'}};
+ $('resettpl').onclick=e=>{W.plans=null;ensurePlans();save();e.target.classList.add('ok');e.target.textContent='Restored'};$('tdone').onclick=closeSheet};
 hold($('finish'),1000,finishWorkout,'Workout saved');
 function finishWorkout(){const ex=plan.filter(x=>x.done.length).map(x=>({id:x.id,nm:x.nm,sets:x.done.map(s=>[s.w,s.r])}));
  if(!ex.length){toast('Log at least one set first');return}
