@@ -48,6 +48,7 @@ Add these actions to the end of **Health Sync**:
 2. **Get Dictionary Value** `items`, then **Repeat with Each**:
    - If `type` is `water`: **Log Health Sample**, Dietary Water, value `ml`, unit mL.
    - If `type` is `caffeine`: **Log Health Sample**, Caffeine, value `mg`, unit mg.
+   - If `type` is `protein`: **Log Health Sample**, Protein, value `g`, unit g.
    - If `type` is `mindful`: log Mindful Minutes for `min` minutes, if your iOS version offers it. Otherwise skip it.
 
 ## 4. Make it automatic

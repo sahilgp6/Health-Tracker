@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.2.1';
+const VERSION='1.3.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -24,8 +24,8 @@ async function deviceKey(){let k=await idb.get('key');if(!k){k=await crypto.subt
 async function seal(key,obj){const iv=crypto.getRandomValues(new Uint8Array(12));return {iv,ct:new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,te.encode(JSON.stringify(obj))))}}
 async function open_(key,b){return JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.iv},key,b.ct)))}
 const DEF=()=>({v:1,name:'Sahil',age:33,quit:null,smokes:[],cravings:[],health:{days:{},last:0},intake:{water:{},caf:[]},
- workouts:{split:['Push','Pull','Legs','Rest','Push','Pull','Legs'],plans:null,sessions:[],draft:null},seen:[],
- settings:{night:'auto',worker:'',token:'',waterGoal:3000},outbox:[],lastOpen:''});
+ workouts:{rotation:['Push','Pull','Legs'],target:4,plans:null,sessions:[],draft:null},habits:null,seen:[],
+ settings:{night:'auto',worker:'',token:'',waterGoal:3000,proteinGoal:130},outbox:[],lastOpen:''});
 let st=DEF();
 let saveT=0;function save(){clearTimeout(saveT);saveT=setTimeout(saveNow,250)}
 async function saveNow(){if(mem||!KEY)return;try{await idb.put('vault',await seal(KEY,st))}catch(e){console.error(e)}}
@@ -356,6 +356,22 @@ function bindWater(){const el=$('liq');if(!el)return;let iv=0,add=0;const fill=e
  const stop=()=>{clearInterval(iv);if(!add)return;const k=dayKey();st.intake.water[k]=(st.intake.water[k]||0)+add;outbox({type:'water',ml:add});toast(`+${add} ml water`);add=0;save();show()};
  ['pointerup','pointercancel'].forEach(ev=>el.addEventListener(ev,stop))}
 
+
+/* ================= protein and daily stack ================= */
+function ensureHabits(){if(!st.habits)st.habits={items:[{id:'multi',n:'Multivitamin'},{id:'vitd',n:'Vitamin D'},{id:'omega',n:'Omega-3'},{id:'creatine',n:'Creatine 5 g'},{id:'stretch',n:'Stretch 10 min'},{id:'steps',n:'8,000 steps'}],log:{}};return st.habits}
+const proteinToday=()=>(st.intake.protein||{})[dayKey()]||0;
+function addProtein(g){st.intake.protein=st.intake.protein||{};const k=dayKey(),v=Math.max(0,(st.intake.protein[k]||0)+g);const real=v-(st.intake.protein[k]||0);st.intake.protein[k]=v;if(real>0)outbox({type:'protein',g:real});save()}
+function habitStreak(id){const L=ensureHabits().log;let n=0,d=new Date();if(!(L[dayKey(d)]||[]).includes(id))d=new Date(+d-D);while((L[dayKey(d)]||[]).includes(id)){n++;d=new Date(+d-D)}return n}
+function toggleHabit(id){const H=ensureHabits(),k=dayKey(),a=H.log[k]=H.log[k]||[];const i=a.indexOf(id);if(i>=0)a.splice(i,1);else a.push(id);save();
+ if(i<0){tone(620,.04);if(H.items.every(it=>a.includes(it.id))){let n=0,d=new Date();while(H.items.every(it=>(H.log[dayKey(d)]||[]).includes(it.id))){n++;d=new Date(+d-D)}setTimeout(()=>{chord();toast(`Full stack · ${n} day${n>1?'s':''} in a row`)},200)}}}
+function habitWeek(){const H=st.habits;if(!H||!Object.keys(H.log).length)return null;let tot=0,done=0;const miss={};
+ for(let i=0;i<7;i++){const k=dayKey(new Date(Date.now()-i*D)),a=H.log[k]||[];H.items.forEach(it=>{tot++;if(a.includes(it.id))done++;else miss[it.n]=(miss[it.n]||0)+1})}
+ const top=Object.entries(miss).sort((a,b)=>b[1]-a[1])[0];return `Daily stack: ${Math.round(done/tot*100)}% done this week.`+(top&&top[1]>=3?` Most missed: ${top[0]}.`:'')}
+function editHabits(){const H=ensureHabits();const draw=()=>{openSheet(`<h3>Daily stack</h3><p>Supplements and habits you want to tick off each day.</p>${H.items.map((it,i)=>`<div class="opt"><span style="color:var(--ink);font-size:15px">${esc(it.n)}</span><button class="chips" data-i="${i}" style="margin:0;color:var(--bad)">Remove</button></div>`).join('')}
+  <input class="field" id="hn" placeholder="Add, e.g. Magnesium or 20 min walk"><button class="sbtn pri" id="hadd">Add</button><button class="sbtn" id="hdone">Done</button>`);
+  sheet.querySelectorAll('.opt button').forEach(b=>b.onclick=()=>{H.items.splice(+b.dataset.i,1);save();draw()});
+  $('hadd').onclick=()=>{const n=$('hn').value.trim();if(!n)return;H.items.push({id:'h'+Date.now(),n});save();draw()};$('hdone').onclick=()=>{closeSheet();renderHome()}};draw()}
+
 /* ================= home ================= */
 function card(id,html,cls=''){return `<div class="card glass ${cls}" data-r="24" data-id="${id}">${html}</div>`}
 function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
@@ -379,7 +395,9 @@ function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
   <button class="hold" id="hsmoke"><span>Hold to log a slip</span></button>`);
  const cafDay=st.intake.caf.filter(c=>dayKey(new Date(c.t))===dayKey()).reduce((a,c)=>a+c.mg,0);
  h+=card('fuel',`<h2>Fuel <span>${nf(cafDay)} mg caffeine today</span></h2><div class="liq" id="liq"><i></i><span><span>Hold to pour water</span><b class="num">0 ml</b></span></div>
-  <div class="chips" id="caf">${[['Espresso',64],['Coffee',95],['Tea',47],['Cola',34]].map(([n,mg])=>`<button data-mg="${mg}">${n} · ${mg}</button>`).join('')}</div><p class="note">${esc(cafLine())}</p>`);
+  <div class="mrow" style="margin-top:14px"><span>Protein</span><div class="bar"><i style="width:${Math.min(100,proteinToday()/st.settings.proteinGoal*100)}%;background:#e3a86b"></i></div><b class="num" style="width:auto">${nf(proteinToday())}/${st.settings.proteinGoal} g</b></div><div class="chips" id="pro">${[10,20,30].map(g=>`<button data-g="${g}">+${g} g</button>`).join('')}<button data-g="-10">−10</button></div><p class="note" style="margin-top:12px">Caffeine</p><div class="chips" id="caf" style="margin-top:6px">${[['Espresso',64],['Coffee',95],['Tea',47],['Cola',34]].map(([n,mg])=>`<button data-mg="${mg}">${n} · ${mg}</button>`).join('')}</div><p class="note">${esc(cafLine())}</p>`);
+ {const H=ensureHabits(),td=H.log[dayKey()]=H.log[dayKey()]||[];const sd=st.health.days[dayKey()];if(sd&&sd.steps>=8000&&H.items.some(i=>i.id==='steps')&&!td.includes('steps'))td.push('steps');
+  h+=card('stack',`<h2>Daily stack <span>${H.items.filter(i=>td.includes(i.id)).length} of ${H.items.length} today</span></h2><div class="hab">${H.items.map(it=>{const k=habitStreak(it.id);return `<button class="hb ${td.includes(it.id)?'on':''}" data-id="${esc(it.id)}"><i></i><span>${esc(it.n)}</span><em>${k>1?k+' day streak':''}</em></button>`}).join('')}</div><button class="cta" id="habedit">Edit stack</button>`)}
  const ev=[...st.cravings,...st.smokes].filter(x=>Date.now()-x.t<30*D);
  h+=card('ins',`<h2>Danger hours <span>last 30 days</span></h2>${ev.length>=3?`<svg class="fig" id="dh"></svg><p class="note" id="dhs"></p>`:'<p class="note">Log cravings with SOS, and any cigarettes, to see when they hit hardest.</p>'}`);
  const ks=Object.keys(st.health.days).sort().slice(-14).filter(k=>st.health.days[k].rhr);
@@ -391,6 +409,8 @@ function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
  if($('gohealth'))$('gohealth').onclick=openHealth;if($('goquit'))$('goquit').onclick=openQuit;
  hold($('hsmoke'),900,logSmoke,'Logged');bindWater();
  $('caf').querySelectorAll('button').forEach(b=>b.onclick=()=>{const mg=+b.dataset.mg;st.intake.caf.push({t:Date.now(),mg});outbox({type:'caffeine',mg});save();b.classList.add('on');tone(600,.04);setTimeout(()=>renderHome(),350)});
+ $('pro').querySelectorAll('button').forEach(b=>b.onclick=()=>{addProtein(+b.dataset.g);tone(560,.03);renderHome()});
+ $('dash').querySelectorAll('.hb').forEach(b=>b.onclick=()=>{toggleHabit(b.dataset.id);b.classList.toggle('on');setTimeout(renderHome,450)});$('habedit').onclick=editHabits;
  if(ev.length>=3)drawDanger(ev);if(ks.length>=3)drawHr(ks);
  renderJourney();refreshGlass();measure()}
 function countTo(el,v){const from=+el.dataset.v||0,t0=performance.now();el.dataset.v=v;const tick=()=>{const k=Math.min((performance.now()-t0)/1200,1),e=1-Math.pow(1-k,3);el.textContent=Math.round(from+(v-from)*e);if(k<1)requestAnimationFrame(tick)};tick()}
@@ -414,28 +434,37 @@ const TPL={Push:[['barbell_bench_press','Barbell Bench Press',4,'6-8'],['incline
 const SEED={barbell_bench_press:[60,[8,8,8,8]],incline_dumbbell_bench_press:[22.5,[11,10,9]],seated_dumbbell_shoulder_press:[20,[10,9,8]],dumbbell_lateral_raise:[8,[16,15,14]],cable_tricep_pushdown:[25,[15,15,15]],overhead_dumbbell_tricep_extension:[20,[12,11]],lat_pulldown:[55,[12,11,10,10]],barbell_bent_over_row:[50,[10,9,8]],seated_cable_row:[50,[12,12,12]],cable_face_pull:[20,[18,16,15]],dumbbell_bicep_curl:[12.5,[12,10,9]],hammer_curl:[12.5,[13,12]],barbell_back_squat:[80,[8,8,7,6]],romanian_deadlift:[70,[10,10,10]],leg_press:[140,[12,12,11]],lying_leg_curl:[35,[14,13,12]],standing_machine_calf_raise:[60,[15,14,13,12]]};
 const DAYS=['Push','Pull','Legs','Cardio','Rest'];
 function ensurePlans(){const W=st.workouts;if(!W.plans){W.plans={};for(const [k,v] of Object.entries(TPL))W.plans[k]=v.map(([id,nm,sets,rg])=>({id,nm,sets,rg}))}}
-const todayIdx=()=>(new Date().getDay()+6)%7;let selDay=todayIdx(),hotel=false,plan=[],openIdx=-1;
+let selType=null,hotel=false,plan=[],openIdx=-1;
+const daysSince=t=>{const ss=st.workouts.sessions;for(let i=ss.length-1;i>=0;i--)if(ss[i].day===t)return Math.round((new Date(dayKey())-new Date(ss[i].d))/D);return 99};
+function suggestType(){const W=st.workouts,rot=(W.rotation&&W.rotation.length?W.rotation:['Push','Pull','Legs']);const doneToday=W.sessions.filter(s=>s.d===dayKey()).map(s=>s.day);
+ if(W.draft&&W.draft.v===3&&W.draft.d===dayKey())return W.draft.day;
+ let best=rot[0],bd=-1;rot.forEach(t=>{const d=daysSince(t);if(!doneToday.includes(t)&&d>bd){bd=d;best=t}});return best}
 function lastFor(id){const ss=st.workouts.sessions;for(let i=ss.length-1;i>=0;i--){const e=ss[i].ex.find(x=>x.id===id);if(e&&e.sets.length)return e}return null}
 const START={barbell:20,dumbbell:10,cable:20,machine:20,kettlebell:12,band:0,bodyweight:0,other:10};
 function mkItem(p){const L=lastFor(p.id),eq=LIB[p.id]?LIB[p.id].equipment:'other';
  const lw=L?Math.max(...L.sets.map(s=>s[0])):p.id==='zone2'?0:(START[eq]??10);const last=L?L.sets.filter(s=>s[0]===lw).map(s=>s[1]):[];
  const [lo,hi]=String(p.rg||'8-12').split('-').map(Number);const hit=hi&&p.id!=='zone2'&&last.length>=p.sets&&last.every(r=>r>=hi),miss=lo&&p.id!=='zone2'&&last.filter(r=>r<lo).length>=2;
  return {id:p.id,nm:p.nm,sets:p.sets,rg:p.rg,w0:lw,w:hit?lw+2.5:lw,last,reps:lo||last[0]||10,done:[],sug:hit?`All sets hit ${hi} last time · weight up 2.5 kg`:miss?`Missed ${lo} reps last time · same weight, own the reps`:(!L&&p.id!=='zone2'?'First time · set your working weight, then log':'')}}
-function mkPlan(){ensurePlans();const W=st.workouts,day=W.split[selDay];
- if(selDay===todayIdx()&&W.draft&&W.draft.v===2&&W.draft.d===dayKey()&&W.draft.day===day){plan=W.draft.plan;hotel=!!W.draft.hotel;return}
+function mkPlan(){ensurePlans();const W=st.workouts;if(!selType)selType=suggestType();const day=selType;
+ if(W.draft&&W.draft.v===3&&W.draft.d===dayKey()&&W.draft.day===day){plan=W.draft.plan;hotel=!!W.draft.hotel;return}
  plan=(W.plans[day]||[]).map(mkItem);if(hotel)applyHotel()}
-function saveDraft(){if(selDay===todayIdx()){st.workouts.draft={v:2,d:dayKey(),day:st.workouts.split[selDay],plan,hotel};save()}}
+function saveDraft(){if(selType&&selType!=='Rest'){st.workouts.draft={v:3,d:dayKey(),day:selType,plan,hotel};save()}}
 function applyHotel(){plan=plan.map(x=>{const L=LIB[x.id];if(!L||['dumbbell','bodyweight'].includes(L.equipment))return x;const alt=LIB[L.alternatives[0]];
  return alt?Object.assign({},mkItem({id:alt.id,nm:alt.name,sets:x.sets,rg:alt.suggested_rep_range}),{sug:'Swapped for hotel gym'}):x})}
 const wt=x=>x.id==='zone2'?'':x.w?x.w+' kg':'Bodyweight';
-function doneThisWeek(i){const ws=weekStart(),d=new Date(+ws+i*D);return st.workouts.sessions.some(s=>s.d===dayKey(d))}
-function renderTrain(){ensurePlans();const W=st.workouts,d=W.split[selDay];
- $('tdate').textContent=selDay===todayIdx()?new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}):['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][selDay];
- $('ttitle').textContent=d;$('tsub').textContent=d==='Rest'?'Recovery day · walk, mobility, sleep':`${plan.length} exercises · about ${Math.round(plan.reduce((a,x)=>a+(x.id==='zone2'?25:x.sets*2.6),0)/5)*5} min`;
- $('week').innerHTML=['M','T','W','T','F','S','S'].map((l,i)=>`<button class="${i===selDay?'on':''} ${doneThisWeek(i)?'dn':''}" data-i="${i}">${l}<b>${W.split[i]}</b></button>`).join('');
- $('week').querySelectorAll('button').forEach(b=>b.onclick=()=>{selDay=+b.dataset.i;mkPlan();openIdx=-1;renderTrain()});
- $('hotel').classList.toggle('on',hotel);
- $('exl').innerHTML=plan.length?plan.map((x,i)=>`<div class="exr" data-i="${i}"><div class="under"><span class="l">Log set ✓</span><span class="r">Swap ⇄</span></div>
+function weekDays(){const ws=weekStart();return Array.from({length:7},(_,i)=>{const d=dayKey(new Date(+ws+i*D));return {d,s:st.workouts.sessions.filter(x=>x.d===d)}})}
+function renderTrain(){ensurePlans();const W=st.workouts;if(!selType)selType=suggestType();const d=selType,sug=suggestType();
+ $('tdate').textContent=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+ $('ttitle').textContent=d==='Rest'?'Rest day':d;
+ $('tsub').textContent=d==='Rest'?'Recovery counts as training. Walk, stretch, sleep.':`${plan.length} exercises · about ${Math.round(plan.reduce((a,x)=>a+(x.id==='zone2'?25:x.sets*2.6),0)/5)*5} min`+(d===sug?' · next in your rotation':'');
+ const wd=weekDays(),done=wd.filter(x=>x.s.length).length;
+ $('week').innerHTML=wd.map((x,i)=>`<button class="${x.d===dayKey()?'on':''} ${x.s.length?'dn':''}" data-i="${i}">${'MTWTFSS'[i]}<b>${x.s.length?x.s[0].day:x.d>dayKey()?'·':'Rest'}</b></button>`).join('');
+ $('week').querySelectorAll('button').forEach(b=>b.onclick=()=>{const x=wd[+b.dataset.i];if(x.s.length){const s=x.s[0];openSheet(`<h3>${s.day} · ${new Date(s.d+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</h3>`+s.ex.map(e=>`<h4>${esc(e.nm)}</h4><p class="num">${e.sets.map(([w,r])=>(w?w+' kg × ':'')+r).join(' · ')}</p>`).join('')+`<button class="sbtn" id="stc">Close</button>`);$('stc').onclick=closeSheet}});
+ $('pick').innerHTML=['Push','Pull','Legs','Cardio','Rest'].map(t=>`<button class="${t===d?'on':''}" data-t="${t}">${t}${t===sug&&t!==d?' ·':''}</button>`).join('');lens($('pick'));
+ $('pick').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(b.dataset.t===selType)return;selType=b.dataset.t;openIdx=-1;if(st.workouts.draft&&st.workouts.draft.d===dayKey()&&!plan.some(x=>x.done.length))st.workouts.draft=null;mkPlan();tone(520,.03);renderTrain()});
+ $('wk').textContent=`${done} of ${W.target} sessions this week`;
+ $('hotel').classList.toggle('on',hotel);$('finish').style.display=d==='Rest'?'none':'';document.querySelector('#v-train .hint').style.display=d==='Rest'?'none':'';$('addex').style.display=d==='Rest'?'none':'';
+ $('exl').innerHTML=d==='Rest'?`<div class="exr"><div class="sl glass" data-r="22"><div class="nm">Not training today. That's fine, the plan moves with you: your next session is ${esc(sug==='Rest'?'Push':sug)} whenever you're ready.</div></div></div>`:plan.length?plan.map((x,i)=>`<div class="exr" data-i="${i}"><div class="under"><span class="l">Log set ✓</span><span class="r">Swap ⇄</span></div>
   <div class="sl glass" data-r="22"><div class="exh"><div class="nm">${esc(x.nm)}<small class="num">${x.sets} × ${esc(x.rg)}${x.id==='zone2'?' min':''}${wt(x)?' · '+wt(x):''}${x.last.length?' · last '+x.last.join(', '):''}</small></div><div class="hdl" aria-label="Reorder">≡</div></div>
   <div class="dots">${Array.from({length:x.sets},(_,k)=>`<i class="${k<x.done.length?'d':''}"></i>`).join('')}</div>${x.sug?`<div class="sug">${esc(x.sug)}</div>`:''}
   <div class="edit"><div class="stp">${x.id==='zone2'?'<div class="stepper"><b class="num">Zone 2<small>heart rate easy</small></b></div>':stepperHTML('sw'+i,x.w,'kg')}${stepperHTML('sr'+i,x.reps,x.id==='zone2'?'min':'reps')}</div>
@@ -479,19 +508,22 @@ function pickExercise(onPick){openSheet(`<h3>Add exercise</h3><input type="searc
    st.custom=st.custom||{};st.custom[id]=LIB[id];save();onPick({id,nm:n,sets:3,rg:'8-12'})}}}
 $('addex').onclick=()=>spotlight(p=>{plan.push(mkItem(p));closeSheet();saveDraft();renderTrain();toast('Added '+p.nm)});
 $('hotel').onclick=()=>{hotel=!hotel;if(hotel)applyHotel();else{st.workouts.draft=null;mkPlan()}saveDraft();renderTrain()};
-$('tpl').onclick=()=>{const W=st.workouts,day=W.split[selDay],DN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
- openSheet(`<h3>Edit plan</h3><p>Pick what each day is. Days you don't train, set to Rest.</p>${DN.map((d,i)=>`<div class="drow"><span>${d}</span><div class="dsel" data-i="${i}">${DAYS.map(t=>`<button data-t="${t}" class="${W.split[i]===t?'on':''}">${t}</button>`).join('')}</div></div>`).join('')}
- ${day!=='Rest'?`<h4>${day} day exercises</h4><p>Edit today's list (add, swap, remove, reorder), then save it as your ${day} plan.</p><button class="sbtn pri" id="savetpl">Save today's list as the ${day} plan</button>`:''}<button class="sbtn" id="resettpl">Restore the default plans</button><button class="sbtn" id="tdone">Done</button>`);
- sheet.querySelectorAll('.dsel').forEach(g=>{lens(g);g.querySelectorAll('button').forEach(b=>b.onclick=()=>{const i=+g.dataset.i;W.split[i]=b.dataset.t;g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));lens(g);tone(520,.03);save();if(i===selDay){st.workouts.draft=null;mkPlan()}renderTrain()})});
+$('tpl').onclick=()=>{const W=st.workouts,day=selType;let tg=W.target;
+ openSheet(`<h3>Your plan</h3><p>No fixed days. Train when you can and the app picks the session that's been waiting longest. Days you don't train count as rest.</p>
+ <h4>Rotation</h4><div class="chips" id="rot">${['Push','Pull','Legs','Cardio'].map(t=>`<button class="${W.rotation.includes(t)?'on':''}" data-t="${t}">${t}</button>`).join('')}</div>
+ <h4>Sessions per week</h4>${stepperHTML('s-tg',tg,'a week')}
+ ${day&&day!=='Rest'?`<h4>${day} exercises</h4><p>Edit today's list (add, swap, remove, reorder), then save it as your ${day} session.</p><button class="sbtn pri" id="savetpl">Save today's list as ${day}</button>`:''}<button class="sbtn" id="resettpl">Restore the default sessions</button><button class="sbtn" id="tdone">Done</button>`);
+ sheet.querySelectorAll('#rot button').forEach(b=>b.onclick=()=>{const t=b.dataset.t;if(W.rotation.includes(t)){if(W.rotation.length>1)W.rotation=W.rotation.filter(x=>x!==t)}else W.rotation=['Push','Pull','Legs','Cardio'].filter(x=>x===t||W.rotation.includes(x));sheet.querySelectorAll('#rot button').forEach(x=>x.classList.toggle('on',W.rotation.includes(x.dataset.t)));save();renderTrain()});
+ bindStepper('s-tg',()=>tg,v=>{tg=v;W.target=v;save();renderTrain()},1,1,7);
  if($('savetpl'))$('savetpl').onclick=e=>{W.plans[day]=plan.map(x=>({id:x.id,nm:x.nm,sets:x.sets,rg:x.rg}));save();e.target.classList.add('ok');e.target.textContent='Saved';tone(660)};
  $('resettpl').onclick=e=>{W.plans=null;ensurePlans();save();e.target.classList.add('ok');e.target.textContent='Restored'};$('tdone').onclick=closeSheet};
 hold($('finish'),1000,finishWorkout,'Workout saved');
 function finishWorkout(){const ex=plan.filter(x=>x.done.length).map(x=>({id:x.id,nm:x.nm,sets:x.done.map(s=>[s.w,s.r])}));
  if(!ex.length){toast('Log at least one set first');return}
  let pr=null;plan.forEach(x=>{if(x.id==='zone2'||!x.last.length)return;const ml=Math.max(...x.last);x.done.forEach(d=>{const g=d.w>x.w0?['w',d.w-x.w0]:d.w===x.w0&&d.r>ml?['r',d.r-ml]:null;if(g&&(!pr||d.w>pr.d.w))pr={x,d,g}})});
- const sess={d:dayKey(),day:st.workouts.split[selDay],ex};st.workouts.sessions.push(sess);st.workouts.draft=null;save();
+ const sess={d:dayKey(),day:selType,ex};st.workouts.sessions.push(sess);st.workouts.draft=null;save();
  const z=ex.find(e=>e.id==='zone2');if(z){const k=dayKey();const hd=st.health.days[k]||(st.health.days[k]={});hd.z2_logged=(hd.z2_logged||0)+z.sets.reduce((a,s)=>a+s[1],0)}
- const after=()=>{summary(sess);openIdx=-1;mkPlan();renderTrain()};
+ const after=()=>{summary(sess);openIdx=-1;selType=null;mkPlan();renderTrain()};
  if(pr)moment({type:'pr',kicker:'New personal best',big:pr.d.w||pr.d.r,small:pr.d.w?'kg':'reps',sub:pr.x.nm,detail:`× ${pr.d.r} reps · ${pr.g[0]==='w'?'+'+pr.g[1]+' kg':'+'+pr.g[1]+' reps'} on last time`,btn:'See session',onClose:after});else after()}
 function summary(s){let vol=0,sets=0;s.ex.forEach(e=>e.sets.forEach(([w,r])=>{vol+=w*r;sets++}));
  openSheet(`<h3>Session saved</h3><p class="num">${sets} sets · ${nf(vol)} kg moved · ${s.day}</p>${weekBars()}<p>Next time, anything where you hit the top of the rep range gets +2.5 kg automatically.</p><button class="sbtn" id="fclose">Close</button>`);$('fclose').onclick=closeSheet}
@@ -504,12 +536,16 @@ function weekBars(){const ws=weekStart(),cur=sessIn(ws,new Date(+ws+7*D)),g=sets
  return rows?'<h4>Sets per muscle this week</h4>'+rows:''}
 $('report').onclick=()=>{const ws=weekStart(),we=new Date(+ws+7*D),pw=new Date(+ws-7*D),cur=sessIn(ws,we),prev=sessIn(pw,ws);
  const vol=ss=>ss.reduce((a,s)=>a+s.ex.reduce((b,e)=>b+e.sets.reduce((c,[w,r])=>c+w*r,0),0),0),v1=vol(cur),v0=vol(prev);
- const g=setsByGroup(cur),planned=st.workouts.split.filter(x=>x!=='Rest').length;
+ const g=setsByGroup(cur),planned=st.workouts.target||4;
  const tips=[];const trained=new Set();Object.values(st.workouts.plans||{}).forEach(l=>l.forEach(p=>{const L=LIB[p.id];L&&L.primary_muscles.forEach(m=>M2G[m]&&trained.add(M2G[m]))}));
  const lag=[...trained].filter(k=>(g[k]||0)<10);
  const push=(g.Chest||0)+(g.Shoulders||0)+(g.Triceps||0),pull=(g.Back||0)+(g.Biceps||0);
  if(cur.length<planned)tips.push(`You've trained ${cur.length} of ${planned} planned days. Short on time? Do the first three exercises only, they carry most of the benefit.`);
  if(lag.length&&cur.length)tips.push(`Under 10 sets this week: ${lag.join(', ')}. Add 2 or 3 sets for each on your next matching day.`);
+ const since=Object.keys(GROUPS).filter(k=>trained.has(k)).map(k=>{let d=99;const ss=st.workouts.sessions;for(let i=ss.length-1;i>=0;i--){if(ss[i].ex.some(e=>{const L=LIB[e.id];return L&&L.primary_muscles.some(m=>M2G[m]===k)})){d=Math.round((new Date(dayKey())-new Date(ss[i].d))/D);break}}return [k,d]}).filter(x=>x[1]>=6&&x[1]<99).sort((a,b)=>b[1]-a[1]);
+ if(since.length)tips.push(`Waiting longest: ${since.slice(0,3).map(([k,d])=>k+' '+d+' days').join(', ')}. Your next ${suggestType()} session covers this.`);
+ const sc=scores();if(sc&&sc.recovery!=null&&sc.recovery<34)tips.push(`Recovery is ${sc.recovery}% today. If you train, keep it light, or take the rest day. It still counts.`);
+ const hd=habitWeek();if(hd)tips.push(hd);
  if(push>pull*1.3&&pull>0)tips.push(`Pushing ${push} sets vs pulling ${pull}. Add a row or face pulls to keep shoulders healthy.`);
  let z2=0;for(let i=0;i<7;i++){const d=st.health.days[dayKey(new Date(+ws+i*D))];if(d)z2+=(loadOf(d).z2||0)+(d.z2_logged||0)}
  tips.push(z2>=150?`Zone 2: ${z2} min this week. Target met, great for your heart.`:`Zone 2: ${z2} of 150 min this week. Easy cardio is the best thing you can do for your heart after quitting.`);
@@ -592,6 +628,7 @@ $('gear').onclick=openSettings;$('sfb').onclick=()=>{if(!st.quit||quitStats().pr
 function openSettings(){const s=st.settings;
  openSheet(`<h3>Settings</h3><h4>Day and night</h4><div class="sol" id="sol"><button data-m="auto">Auto</button><button data-m="day">☀︎ Day</button><button data-m="night">☾ Night</button></div>
  <h4>Apple Health</h4><p>${st.health.last?'Last sync '+new Date(st.health.last).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Not synced yet'} · ${Object.keys(st.health.days).length} days stored</p><button class="sbtn" id="sh">Sync setup and status</button>
+ <h4>Daily targets</h4><div class="frow"><div><p>Water</p>${stepperHTML('s-wg',s.waterGoal,'ml')}</div><div><p>Protein</p>${stepperHTML('s-pg',s.proteinGoal,'g')}</div></div>
  <h4>Quit plan</h4><button class="sbtn" id="sq">Edit quit plan</button>
  <h4>Privacy</h4><div class="swrow"><span>Face ID lock</span><button class="sw ${localLock?'on':''}" id="sl" aria-label="Face ID lock"><i></i></button></div>
  <h4>Backup</h4><p>An encrypted file you keep in iCloud Drive or Files. Do this weekly.</p><button class="sbtn" id="sx">Export backup</button><button class="sbtn" id="si">Restore from backup</button><input type="file" id="sif" accept=".json,application/json" hidden>
@@ -599,7 +636,7 @@ function openSettings(){const s=st.settings;
  <button class="sbtn" id="sdone">Done</button><p style="margin-top:12px;text-align:center">Health Tracker ${VERSION} · works offline</p>`);$('sdone').onclick=closeSheet;
  const sol=$('sol');const paint=()=>{sol.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===s.night));lens(sol,s.night)};paint();
  sol.querySelectorAll('button').forEach(b=>b.onclick=()=>{s.night=b.dataset.m;save();paint();tone(b.dataset.m==='night'?330:520,.04)});
- $('sh').onclick=openHealth;$('sq').onclick=()=>{closeSheet();openQuit()};$('sl').onclick=e=>{e.currentTarget.classList.toggle('on');setTimeout(toggleLock,350)};$('sx').onclick=exportBackup;$('si').onclick=()=>$('sif').click();$('sif').onchange=importBackup;
+ bindStepper('s-wg',()=>s.waterGoal,v=>{s.waterGoal=v;save()},250,1000,6000);bindStepper('s-pg',()=>s.proteinGoal,v=>{s.proteinGoal=v;save()},5,40,300);$('sh').onclick=openHealth;$('sq').onclick=()=>{closeSheet();openQuit()};$('sl').onclick=e=>{e.currentTarget.classList.toggle('on');setTimeout(toggleLock,350)};$('sx').onclick=exportBackup;$('si').onclick=()=>$('sif').click();$('sif').onchange=importBackup;
  hold($('se'),2200,async()=>{try{await idb.del('vault');await idb.del('lock')}catch(e){}st=DEF();location.reload()},'Erased')}
 function openHealth(){const s=st.settings;
  openSheet(`<h3>Apple Health sync</h3><p>Your Shortcut sends Health data to your own Cloudflare Worker, and this app collects it. The guide is in the repo under docs.</p>
