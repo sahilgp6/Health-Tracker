@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Health Tracker</title>
 <meta name="theme-color" content="#0d0f10">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -210,7 +210,9 @@ textarea.field{height:110px;padding:10px 14px;font-size:13px}
 #ckm{margin-top:6px}#ckm button{font-size:12px}
 .drow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}.drow span{font-size:13px;color:var(--dim)}.drow button{width:34px;height:34px;border-radius:17px;background:rgba(255,255,255,.08);color:var(--ink,#f6f3ec);flex:none}
 .tl p{font-size:13px;color:var(--dim);margin-top:8px}.tl b{color:#a6dcb6;font-weight:500}
-#lite .tip{margin:0 0 12px}#lite .sbtn{margin-top:10px}
+#lite *{touch-action:manipulation}
+.lnk{display:block;width:100%;margin-top:10px;padding:6px;font-size:13px;color:var(--dim);background:none;text-decoration:underline;text-underline-offset:3px}
+.tip{margin:0 0 12px}#lite .sbtn{margin-top:10px}
 .tip{font-size:14px;margin-top:10px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.07)}
 /* solar lunar switch */
 .sol{position:relative;display:flex;gap:6px;padding:5px;border-radius:24px;background:rgba(255,255,255,.08);margin-top:10px}

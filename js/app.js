@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.6.0';
+const VERSION='1.6.1';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -25,7 +25,7 @@ async function seal(key,obj){const iv=crypto.getRandomValues(new Uint8Array(12))
 async function open_(key,b){return JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.iv},key,b.ct)))}
 const DEF=()=>({v:1,name:'Sahil',age:33,quit:null,smokes:[],cravings:[],health:{days:{},last:0},intake:{water:{},caf:[]},journal:{},body:{},duties:[],
  workouts:{rotation:['Push','Pull','Legs'],target:4,plans:null,sessions:[],draft:null},habits:null,seen:[],
- settings:{night:'auto',worker:'',token:'',waterGoal:3000,proteinGoal:130,bar:20,wakeBuf:90,nudges:false},outbox:[],lastOpen:''});
+ settings:{night:'auto',worker:'',token:'',waterGoal:3000,proteinGoal:130,bar:20,wakeBuf:90,dutyUtc:true,nudges:false},outbox:[],lastOpen:''});
 let st=DEF();
 let saveT=0;function save(){clearTimeout(saveT);saveT=setTimeout(saveNow,250)}
 async function saveNow(){if(mem||!KEY)return;try{await idb.put('vault',await seal(KEY,st))}catch(e){console.error(e)}}
@@ -302,6 +302,11 @@ function openQuit(){const q=st.quit||{date:Date.now(),cpd:10,pack:20,price:340};
   $('onb').classList.remove('on');refreshGlass();renderHome();toast(d>Date.now()?'Quit day set. Tapering starts now.':'Your smoke-free clock is running.')})}
 function logSmoke(){const q=quitStats();st.smokes.push({t:Date.now()});save();const n=st.smokes.filter(x=>dayKey(new Date(x.t))===dayKey()).length;
  if(q&&!q.pre)toast(`Logged. One slip doesn't undo ${Math.floor(q.freeDays)} days.`);else toast(`Logged · ${n} today`);renderHome();openTrigger(st.smokes[st.smokes.length-1])}
+function logEarlier(){const loc=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);let n=1;
+ openSheet(`<h3>Log earlier cigarettes</h3><p>When</p><input class="field" type="datetime-local" id="et" value="${loc(Date.now()-3600000)}" max="${loc(Date.now())}"><div class="frow"><div><p>How many</p>${stepperHTML('en',1,'')}</div><div></div></div><p>What set it off (optional)</p><div class="chips" id="trig">${TRIG.map(t=>`<button>${t}</button>`).join('')}</div><button class="sbtn pri" id="esave">Save</button><button class="sbtn" id="stc">Cancel</button>`);
+ bindStepper('en',()=>n,v=>{n=v},1,1,30);sheet.querySelectorAll('#trig button').forEach(b=>b.onclick=()=>b.classList.toggle('on'));$('stc').onclick=closeSheet;
+ $('esave').onclick=()=>{const t=new Date($('et').value).getTime();if(!t||t>Date.now()){toast('Pick a time in the past');return}const trig=[...sheet.querySelectorAll('#trig .on')].map(b=>b.textContent);
+  for(let i=0;i<n;i++)st.smokes.push(Object.assign({t:t-i*60000},trig.length?{trig}:{}));st.smokes.sort((a,b)=>a.t-b.t);save();closeSheet();toast(`Logged ${n} earlier`);sceneFromData();renderHome()}}
 function openTrigger(entry){openSheet(`<h3>What set it off?</h3><p>Knowing your triggers shows your danger hours.</p><div class="chips" id="trig">${TRIG.map(t=>`<button>${t}</button>`).join('')}</div><button class="sbtn pri" id="tsave">Save</button>`);
  sheet.querySelectorAll('#trig button').forEach(b=>b.onclick=()=>b.classList.toggle('on'));$('tsave').onclick=()=>{entry.trig=[...sheet.querySelectorAll('#trig .on')].map(b=>b.textContent);save();closeSheet();renderHome()}}
 const TRIG=['Coffee','Stress','Driving','Social','Boredom','After a meal','Layover','Alcohol'];
@@ -457,6 +462,7 @@ function bindHomeExtras(){
 /* ================= pilot mode ================= */
 const fmtT=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
 const fmtDT=t=>new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+' · '+fmtT(t);
+const fmtZ=t=>new Date(t).toISOString().slice(11,16)+' UTC';
 const tzTxt=h=>h?(h>0?'+':'−')+Math.abs(h)+' h':'None';
 function isNight(d){const end=Math.min(d.rel,d.rep+14*3600000);for(let t=d.rep;t<end;t+=15*60000){const h=new Date(t).getHours();if(h>=2&&h<5)return true}return false}
 function disrupted(){const out=new Set();(st.duties||[]).forEach(d=>{if(isNight(d)){out.add(dayKey(new Date(d.rel)));out.add(dayKey(new Date(d.rel+D)))}
@@ -474,15 +480,16 @@ function lightTips(d){const a=Math.abs(d.tz||0);if(a<3)return a?['Small time cha
  return [d.tz>0?'Going east. Get bright light in the destination morning, avoid it late in the evening, and move bedtime about an hour earlier each day.':'Going west. Get light in the destination late afternoon and evening, avoid it early in the morning, and move bedtime later each day.']}
 function dutyCard(){const d=nextDuty();if(!d)return card('duty',`<h2>Pilot mode</h2><p class="note">Add your next duty for a sleep window, caffeine cutoff and time-zone plan.</p><button class="cta" id="dadd">Add a duty</button>`);
  const p=dutyPlan(d),on=Date.now()>=d.rep;
- return card('duty',`<h2>${on?'On duty':'Next duty'} <span>report ${fmtDT(d.rep)}</span></h2><div class="stats num" style="margin-top:6px">${p.night?`<div>Nap from<b>${fmtT(p.bed)}</b></div>`:`<div>Bed by<b>${fmtT(p.bed)}</b></div><div>Wake<b>${fmtT(p.wake)}</b></div>`}<div>Caffeine until<b>${fmtT(p.caf)}</b></div><div>Time change<b>${tzTxt(d.tz)}</b></div></div>${p.tips.map(t=>`<div class="tip">${t}</div>`).join('')}<button class="cta" id="dlist">Duties</button>`)}
+ return card('duty',`<h2>${on?'On duty':'Next duty'} <span>report ${fmtDT(d.rep)}${new Date().getTimezoneOffset()?' · '+fmtZ(d.rep):''}</span></h2><div class="stats num" style="margin-top:6px">${p.night?`<div>Nap from<b>${fmtT(p.bed)}</b></div>`:`<div>Bed by<b>${fmtT(p.bed)}</b></div><div>Wake<b>${fmtT(p.wake)}</b></div>`}<div>Caffeine until<b>${fmtT(p.caf)}</b></div><div>Time change<b>${tzTxt(d.tz)}</b></div></div>${p.tips.map(t=>`<div class="tip">${t}</div>`).join('')}<button class="cta" id="dlist">Duties</button>`)}
 function dutyList(){const ds=(st.duties||[]).filter(d=>d.rel>Date.now()-2*D).sort((a,b)=>a.rep-b.rep);
- openSheet(`<h3>Duties</h3><p>Times are in your phone's current time. Duty nights stay out of your recovery baseline.</p>${ds.length?ds.map(d=>`<div class="drow"><div><b>${fmtDT(d.rep)}</b><br><span>to ${fmtDT(d.rel)} · ${tzTxt(d.tz)}${d.lay?' · '+d.lay+' night layover':''}${isNight(d)?' · night':''}</span></div><button data-id="${d.id}" aria-label="Delete duty">✕</button></div>`).join(''):'<p class="note">No upcoming duties.</p>'}<button class="sbtn pri" id="dnew">Add a duty</button><button class="sbtn" id="stc">Close</button>`);
+ openSheet(`<h3>Duties</h3><p>Shown in your phone's current time, with UTC in brackets. Duty nights stay out of your recovery baseline.</p>${ds.length?ds.map(d=>`<div class="drow"><div><b>${fmtDT(d.rep)}</b> <span>(${fmtZ(d.rep)})</span><br><span>to ${fmtDT(d.rel)} (${fmtZ(d.rel)}) · ${tzTxt(d.tz)}${d.lay?' · '+d.lay+' night layover':''}${isNight(d)?' · night':''}</span></div><button data-id="${d.id}" aria-label="Delete duty">✕</button></div>`).join(''):'<p class="note">No upcoming duties.</p>'}<button class="sbtn pri" id="dnew">Add a duty</button><button class="sbtn" id="stc">Close</button>`);
  sheet.querySelectorAll('.drow button').forEach(b=>b.onclick=()=>{st.duties=st.duties.filter(d=>d.id!==b.dataset.id);save();dutyList();renderHome()});$('dnew').onclick=()=>dutyForm();$('stc').onclick=closeSheet}
-function dutyForm(){const loc=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);const t0=new Date();t0.setDate(t0.getDate()+1);t0.setHours(6,0,0,0);let tz=0,lay=0;
- openSheet(`<h3>Add a duty</h3><p>Report</p><input class="field" type="datetime-local" id="drep" value="${loc(+t0)}"><p>Release (end of the whole trip, back home)</p><input class="field" type="datetime-local" id="drel" value="${loc(+t0+9*3600000)}">
+function dutyForm(){let utc=st.settings.dutyUtc!==false;const loc=t=>(utc?new Date(t):new Date(t-new Date(t).getTimezoneOffset()*60000)).toISOString().slice(0,16),parse=v=>v?new Date(v+(utc?':00Z':'')).getTime():NaN;const t0=new Date();t0.setDate(t0.getDate()+1);t0.setHours(6,0,0,0);let tz=0,lay=0;
+ openSheet(`<h3>Add a duty</h3><div class="swrow"><span>Times in UTC, as on the roster</span><button class="sw ${utc?'on':''}" id="dutc" aria-label="Times in UTC"><i></i></button></div><p>Report</p><input class="field" type="datetime-local" id="drep" value="${loc(+t0)}"><p>Release (end of the whole trip, back home)</p><input class="field" type="datetime-local" id="drel" value="${loc(+t0+9*3600000)}">
  <div class="frow"><div><p>Time change at destination</p>${stepperHTML('dtz','None','')}</div><div><p>Layover nights</p>${stepperHTML('dlay',0,'')}</div></div><button class="sbtn pri" id="dsave">Save duty</button><button class="sbtn" id="stc">Cancel</button>`);
  bindStepper('dtz',()=>tz,v=>{tz=v},.5,-12,14,tzTxt);bindStepper('dlay',()=>lay,v=>{lay=v},1,0,10);
- $('stc').onclick=closeSheet;$('dsave').onclick=()=>{const rep=new Date($('drep').value).getTime(),rel=new Date($('drel').value).getTime();if(!rep||!rel||rel<=rep){toast('Release must be after report');return}
+ $('dutc').onclick=e=>{const a=parse($('drep').value),b=parse($('drel').value);utc=!utc;st.settings.dutyUtc=utc;save();e.currentTarget.classList.toggle('on',utc);if(a)$('drep').value=loc(a);if(b)$('drel').value=loc(b)};
+ $('stc').onclick=closeSheet;$('dsave').onclick=()=>{const rep=parse($('drep').value),rel=parse($('drel').value);if(!rep||!rel||rel<=rep){toast('Release must be after report');return}
   st.duties=(st.duties||[]).filter(d=>d.rel>Date.now()-30*D);st.duties.push({id:Math.random().toString(36).slice(2,9),rep,rel,tz,lay});save();toast('Duty saved');closeSheet();renderHome()}}
 
 /* ================= recovery-aware training ================= */
@@ -541,11 +548,11 @@ function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
  else h+=card('connect',`<h2>Apple Health</h2><p style="margin-top:6px">Sync resting heart rate, HRV, sleep and workouts to unlock recovery, load and sleep scores.</p><button class="cta" id="gohealth" data-keep>Set up sync</button>`);
  h+=dutyCard()+recapCard();
  if(!q){const td=dayKey(),n=st.smokes.filter(x=>dayKey(new Date(x.t))===td).length,wk=Array.from({length:7},(_,i)=>{const k=dayKey(new Date(Date.now()-(6-i)*D));return st.smokes.filter(x=>dayKey(new Date(x.t))===k).length}),mx=Math.max(1,...wk);
-  h+=card('quit',`<h2>Smoking <span>no quit day yet</span></h2><div class="big num">${n}<small> today</small></div><div class="wkb">${wk.map((v,i)=>`<i style="height:${Math.max(3,v/mx*36)}px" class="${i===6?'t':''}"></i>`).join('')}</div><p class="note">Last 7 days · ${wk.reduce((a,b)=>a+b,0)} cigarettes</p><button class="hold" id="hsmoke"><span>Hold to log a cigarette</span></button><button class="cta" id="goquit">Set quit day</button>`)}
+  h+=card('quit',`<h2>Smoking <span>no quit day yet</span></h2><div class="big num">${n}<small> today</small></div><div class="wkb">${wk.map((v,i)=>`<i style="height:${Math.max(3,v/mx*36)}px" class="${i===6?'t':''}"></i>`).join('')}</div><p class="note">Last 7 days · ${wk.reduce((a,b)=>a+b,0)} cigarettes</p><button class="hold" id="hsmoke"><span>Hold to log a cigarette</span></button><button class="lnk" id="esmoke">Log earlier cigarettes</button><button class="cta" id="goquit">Set quit day</button>`)}
  else if(q.pre)h+=card('quit',`<h2>Cutting down <span>quit day in ${dur(q.countdown)}</span></h2><div class="big num">${q.today}<small> / ${q.target} today</small></div><div class="bar"><i style="width:${Math.min(100,q.target?q.today/q.target*100:100)}%;background:${q.today>q.target?'var(--bad)':'var(--gold)'}"></i></div>
-  <button class="hold" id="hsmoke"><span>Hold to log a cigarette</span></button>`);
+  <button class="hold" id="hsmoke"><span>Hold to log a cigarette</span></button><button class="lnk" id="esmoke">Log earlier cigarettes</button>`);
  else h+=card('quit',`<h2>Smoke-free <span>${Math.round(q.pct*100)}% not smoked</span></h2><div class="stats num" style="margin-top:6px"><div>Streak<b>${dur(q.streak)}</b></div><div>Not smoked<b>${nf(q.avoided)}</b></div><div>Saved<b>${inr(q.saved)}</b></div><div>Cravings beaten<b>${st.cravings.filter(c=>c.beaten).length}</b></div></div>
-  <button class="hold" id="hsmoke"><span>Hold to log a slip</span></button>`);
+  <button class="hold" id="hsmoke"><span>Hold to log a slip</span></button><button class="lnk" id="esmoke">Log an earlier slip</button>`);
  const cafDay=st.intake.caf.filter(c=>dayKey(new Date(c.t))===dayKey()).reduce((a,c)=>a+c.mg,0);
  h+=card('fuel',`<h2>Fuel <span>${nf(cafDay)} mg caffeine today</span></h2><div class="liq" id="liq"><i></i><span><span>Hold to pour water</span><b class="num">0 ml</b></span></div>
   <div class="mrow" style="margin-top:14px"><span>Protein</span><div class="bar"><i style="width:${Math.min(100,proteinToday()/st.settings.proteinGoal*100)}%;background:#e3a86b"></i></div><b class="num" style="width:auto">${nf(proteinToday())}/${st.settings.proteinGoal} g</b></div><div class="chips" id="pro">${[10,20,30].map(g=>`<button data-g="${g}">+${g} g</button>`).join('')}<button data-g="-10">−10</button></div><p class="note" style="margin-top:12px">Caffeine</p><div class="chips" id="caf" style="margin-top:6px">${[['Espresso',64],['Coffee',95],['Tea',47],['Cola',34]].map(([n,mg])=>`<button data-mg="${mg}">${n} · ${mg}</button>`).join('')}</div><p class="note">${esc(cafLine())}</p>`);
@@ -561,7 +568,7 @@ function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
  $('dash').innerHTML=h;
  cards=[...$('dash').querySelectorAll('.card')];cards.forEach(c=>{if(revealed.has(c.dataset.id)){c._a=1;c.style.opacity=1}else c._a=0});
  if($('gohealth'))$('gohealth').onclick=openHealth;if($('goquit'))$('goquit').onclick=openQuit;
- hold($('hsmoke'),900,logSmoke,'Logged');bindWater();
+ hold($('hsmoke'),900,logSmoke,'Logged');if($('esmoke'))$('esmoke').onclick=logEarlier;bindWater();
  $('caf').querySelectorAll('button').forEach(b=>b.onclick=()=>{const mg=+b.dataset.mg;st.intake.caf.push({t:Date.now(),mg});outbox({type:'caffeine',mg});save();b.classList.add('on');tone(600,.04);setTimeout(()=>renderHome(),350)});
  $('pro').querySelectorAll('button').forEach(b=>b.onclick=()=>{addProtein(+b.dataset.g);tone(560,.03);renderHome()});
  $('dash').querySelectorAll('.hb').forEach(b=>b.onclick=()=>{toggleHabit(b.dataset.id);b.classList.toggle('on');setTimeout(renderHome,450)});$('habedit').onclick=editHabits;
@@ -831,6 +838,7 @@ function unlockFlow(){return new Promise(res=>{const L=$('lock');L.classList.add
 
 /* ================= boot ================= */
 async function boot(){
+ ['gesturestart','dblclick'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
  size();addEventListener('resize',size);refreshGlass();requestAnimationFrame(frame);
  await loadVault();
  Object.assign(LIB,st.custom||{});
