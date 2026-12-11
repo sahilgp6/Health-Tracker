@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.0.1';
+const VERSION='1.1.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -90,7 +90,7 @@ const cv=$('gl'),gl=cv.getContext('webgl',{antialias:false,powerPreference:'high
 const VS=`attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0,1);}`;
 const FS=`precision highp float;varying vec2 v;
 uniform sampler2D tC,tM,tH,tD,tJ,tW,tB,tBD,tN,tF;uniform vec2 uR,uTilt,uF;
-uniform float uIA,uClar,uWarm,uT,uPh,uS,uZ,uJ,uDp,uN,uWm,uP,uNt,uFl;uniform vec4 uRc[12];uniform vec4 uRx[12];
+uniform float uIA,uClar,uWarm,uT,uPh,uS,uZ,uJ,uDp,uN,uWm,uP,uNt,uFl;uniform vec4 uRc[16];uniform vec4 uRx[16];
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*n(p);p*=2.03;a*=.5;}return s;}
@@ -121,7 +121,7 @@ float sdr(vec2 p,vec4 r,float rad){vec2 q=abs(p-r.xy)-r.zw+rad;return length(max
 void main(){
  vec2 p=vec2(gl_FragCoord.x,uR.y-gl_FragCoord.y);
  float best=1e5,bk=1e5;vec4 R=vec4(0),X=vec4(0);
- for(int i=0;i<12;i++){if(float(i)>=uN)break;float s=sdr(p,uRc[i],uRx[i].x);float k=s<0.?s-uRx[i].w*1e4:s;if(k<bk){bk=k;best=s;R=uRc[i];X=uRx[i];}}
+ for(int i=0;i<16;i++){if(float(i)>=uN)break;float s=sdr(p,uRc[i],uRx[i].x);float k=s<0.?s-uRx[i].w*1e4:s;if(k<bk){bk=k;best=s;R=uRc[i];X=uRx[i];}}
  vec3 c;vec2 u;
  if(best<0.&&X.y>.01){
   float rad=X.x;
@@ -141,7 +141,7 @@ void main(){
  c+=(h(gl_FragCoord.xy+fract(uT)*91.)-.5)*.028;
  gl_FragColor=vec4(c,1.);}`;
 const U={},TEX={},IMG={},VID={};let dpr=1;
-const RC=new Float32Array(48),RX=new Float32Array(48);
+const RC=new Float32Array(64),RX=new Float32Array(64);
 const wc=document.createElement('canvas');wc.width=180;wc.height=320;const wx=wc.getContext('2d');wx.fillStyle='#000';wx.fillRect(0,0,180,320);let wDirty=true;
 function up(k,src){if(!gl)return;const [t,i]=TEX[k];gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src)}catch(e){}}
 function loadImg(name,cb){const im=new Image();im.onload=()=>{IMG[name]=im;cb&&cb(im)};im.src='a/'+name+'.jpg'}
@@ -177,7 +177,7 @@ function size(){VH=cv.clientHeight||innerHeight;dpr=Math.min(devicePixelRatio||1
 let glassEls=[];
 function refreshGlass(){const sos=S.view==='sos';glassEls=[...document.querySelectorAll('.glass[data-fix]'),...document.querySelectorAll('.glass:not([data-fix])')].filter(el=>sos?!el.closest('#scroller'):!el.closest('#v-sos'));glassEls.forEach(el=>el._inC=!!el.closest('#content'))}
 function glassRects(){let n=0;const ca=+getComputedStyle(content).opacity;
- for(const el of glassEls){if(n>=12)break;if(el.dataset.ifon&&!el.classList.contains('on'))continue;const a=(el._a===undefined?1:el._a)*(el._inC?ca:1);if(a<.02)continue;const r=el.getBoundingClientRect();if(!r.width||r.bottom<0||r.top>VH)continue;
+ for(const el of glassEls){if(n>=16)break;if(el.dataset.ifon&&!el.classList.contains('on'))continue;const a=(el._a===undefined?1:el._a)*(el._inC?ca:1);if(a<.02)continue;const r=el.getBoundingClientRect();if(!r.width||r.bottom<0||r.top>VH)continue;
   const rad=el.dataset.r==='full'?Math.min(r.width,r.height)/2:(+el.dataset.r||20);
   RC.set([(r.left+r.width/2)*dpr,(r.top+r.height/2)*dpr,r.width/2*dpr,r.height/2*dpr],n*4);
   RX.set([rad*dpr,a,el.dataset.tint==='sos'?1:el.dataset.r==='full'?2:0,+(el.dataset.fix||0)],n*4);n++}
@@ -255,7 +255,11 @@ function go(v){if(v===S.view)return;if(S.view!=='sos')scrollMem[S.view]=SC.y;clo
  document.querySelectorAll('.tab button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));lens(document.querySelector('.tab'));
  if(v==='train')renderTrain();if(v==='home')renderHome();refreshGlass();setScroll(scrollMem[v]||0)}
 document.querySelectorAll('.tab button').forEach(b=>b.onclick=()=>go(b.dataset.v));
-$('sos').onclick=()=>go('sos');
+let sosHold=0,radialOpen=false;
+$('sos').addEventListener('pointerdown',()=>{clearTimeout(sosHold);sosHold=setTimeout(openRadial,420)});
+['pointerup','pointerleave','pointercancel'].forEach(ev=>$('sos').addEventListener(ev,()=>clearTimeout(sosHold)));
+$('sos').onclick=()=>{if(radialOpen)return;go('sos')};
+$('sos').addEventListener('contextmenu',e=>e.preventDefault());
 const sheet=$('sheet');
 function openSheet(html){sheet.innerHTML=html;sheet.classList.add('open');sheet.scrollTop=0;ranges(sheet);refreshGlass()}
 function closeSheet(){sheet.classList.remove('open')}
@@ -444,7 +448,7 @@ function renderTrain(){ensurePlans();const W=st.workouts,d=W.split[selDay];
   <div class="edit"><div class="stp">${x.id==='zone2'?'<div class="stepper"><b class="num">Zone 2<small>heart rate easy</small></b></div>':stepperHTML('sw'+i,x.w,'kg')}${stepperHTML('sr'+i,x.reps,x.id==='zone2'?'min':'reps')}</div>
   <button class="logb" data-a="log">Log set ${Math.min(x.done.length+1,x.sets)} of ${x.sets}</button><svg class="mini" id="hist${i}"></svg><div class="chips"><button data-a="set+">+ set</button><button data-a="set-">− set</button><button data-a="del">Remove</button></div></div></div></div>`).join('')
   :`<div class="exr"><div class="sl glass" data-r="22"><div class="nm">Rest day. Keep load low today. A 30-minute walk counts.</div></div></div>`;
- $('exl').querySelectorAll('.exr[data-i]').forEach(bindRow);
+ $('exl').querySelectorAll('.exr[data-i]').forEach(bindRow);renderStack();
  if(openIdx>=0){const r=$('exl').children[openIdx];if(r){r.classList.add('open');drawHist(openIdx)}}
  refreshGlass();measure()}
 function drawHist(i){const x=plan[i],ss=st.workouts.sessions.map(s=>s.ex.find(e=>e.id===x.id)).filter(Boolean).slice(-10);const svg=$('hist'+i);if(!svg)return;
@@ -480,7 +484,7 @@ function pickExercise(onPick){openSheet(`<h3>Add exercise</h3><input type="searc
  $('cust').onclick=()=>{openSheet(`<h3>Custom exercise</h3><input class="field" id="cn" placeholder="Name, e.g. Landmine press"><select class="field" id="cm">${Object.keys(GROUPS).map(g=>`<option>${g}</option>`).join('')}</select><button class="sbtn pri" id="cadd">Add</button>`);
   $('cadd').onclick=()=>{const n=$('cn').value.trim();if(!n)return;const id='custom_'+n.toLowerCase().replace(/[^a-z0-9]+/g,'_');LIB[id]={id,name:n,primary_muscles:GROUPS[$('cm').value].slice(0,1),equipment:'other',movement_pattern:'custom',alternatives:[],suggested_rep_range:'8-12'};
    st.custom=st.custom||{};st.custom[id]=LIB[id];save();onPick({id,nm:n,sets:3,rg:'8-12'})}}}
-$('addex').onclick=()=>pickExercise(p=>{plan.push(mkItem(p));closeSheet();saveDraft();renderTrain()});
+$('addex').onclick=()=>spotlight(p=>{plan.push(mkItem(p));closeSheet();saveDraft();renderTrain();toast('Added '+p.nm)});
 $('hotel').onclick=()=>{hotel=!hotel;if(hotel)applyHotel();else{st.workouts.draft=null;mkPlan()}saveDraft();renderTrain()};
 $('tpl').onclick=()=>{const W=st.workouts,day=W.split[selDay];
  openSheet(`<h3>Edit plan</h3><h4>Weekly split · tap a day to change it</h4><div class="chips" id="split">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d,i)=>`<button data-i="${i}">${d} · ${W.split[i]}</button>`).join('')}</div>
@@ -494,7 +498,7 @@ function finishWorkout(){const ex=plan.filter(x=>x.done.length).map(x=>({id:x.id
  let pr=null;plan.forEach(x=>{if(x.id==='zone2'||!x.last.length)return;const ml=Math.max(...x.last);x.done.forEach(d=>{const g=d.w>x.w0?['w',d.w-x.w0]:d.w===x.w0&&d.r>ml?['r',d.r-ml]:null;if(g&&(!pr||d.w>pr.d.w))pr={x,d,g}})});
  const sess={d:dayKey(),day:st.workouts.split[selDay],ex};st.workouts.sessions.push(sess);st.workouts.draft=null;save();
  const z=ex.find(e=>e.id==='zone2');if(z){const k=dayKey();const hd=st.health.days[k]||(st.health.days[k]={});hd.z2_logged=(hd.z2_logged||0)+z.sets.reduce((a,s)=>a+s[1],0)}
- const after=()=>{summary(sess);mkPlan();renderTrain()};
+ const after=()=>{summary(sess);openIdx=-1;mkPlan();renderTrain()};
  if(pr)moment({type:'pr',kicker:'New personal best',big:pr.d.w||pr.d.r,small:pr.d.w?'kg':'reps',sub:pr.x.nm,detail:`× ${pr.d.r} reps · ${pr.g[0]==='w'?'+'+pr.g[1]+' kg':'+'+pr.g[1]+' reps'} on last time`,btn:'See session',onClose:after});else after()}
 function summary(s){let vol=0,sets=0;s.ex.forEach(e=>e.sets.forEach(([w,r])=>{vol+=w*r;sets++}));
  openSheet(`<h3>Session saved</h3><p class="num">${sets} sets · ${nf(vol)} kg moved · ${s.day}</p>${weekBars()}<p>Next time, anything where you hit the top of the rep range gets +2.5 kg automatically.</p><button class="sbtn" id="fclose">Close</button>`);$('fclose').onclick=closeSheet}
@@ -519,6 +523,48 @@ $('report').onclick=()=>{const ws=weekStart(),we=new Date(+ws+7*D),pw=new Date(+
  const prs=[];cur.forEach(s=>s.ex.forEach(e=>{const best=Math.max(...e.sets.map(([w,r])=>w*(1+r/30)));const before=st.workouts.sessions.filter(o=>o.d<s.d).flatMap(o=>o.ex.filter(x=>x.id===e.id)).flatMap(x=>x.sets.map(([w,r])=>w*(1+r/30)));if(before.length&&best>Math.max(...before))prs.push(e.nm)}));
  openSheet(`<h3>This week</h3><div class="stats num" style="margin-top:8px"><div>Sessions<b>${cur.length} / ${planned}</b></div><div>Volume<b>${nf(v1)} kg</b></div><div>vs last week<b class="${v1>=v0?'up':'dn'}">${v0?(v1>=v0?'+':'')+Math.round((v1-v0)/v0*100)+'%':'–'}</b></div><div>New bests<b>${prs.length}</b></div></div>
   ${weekBars()}${prs.length?`<h4>Improved</h4><p>${[...new Set(prs)].map(esc).join(', ')}</p>`:''}<h4>What to do next</h4>${tips.map(t=>`<div class="tip">${esc(t)}</div>`).join('')}<button class="sbtn" id="rclose">Close</button>`);$('rclose').onclick=closeSheet};
+
+
+/* ================= card stack: recent sessions ================= */
+let stackOpen=false;
+function renderStack(){const el=$('stack');if(!el)return;const ss=st.workouts.sessions.slice(-6).reverse();
+ if(!ss.length){el.innerHTML='';el.style.height='0px';return}
+ el.innerHTML=`<p class="stk-h">Recent sessions <span>${stackOpen?'Tap a card for details':'Tap to fan out'}</span></p>`+ss.map((s,i)=>{let vol=0,sets=0,best=null;s.ex.forEach(e=>e.sets.forEach(([w,r])=>{vol+=w*r;sets++;const v=w*(1+r/30);if(!best||v>best.v)best={v,nm:e.nm,w,r}}));
+  return `<div class="stk glass" data-r="20" data-i="${i}"><div class="stk-t"><b>${s.day}</b><span>${new Date(s.d+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}</span></div><p class="num">${sets} sets · ${nf(vol)} kg${best&&best.w?' · best '+esc(best.nm)+' '+best.w+' × '+best.r:''}</p></div>`}).join('');
+ layoutStack();
+ el.querySelectorAll('.stk').forEach(c=>c.onclick=e=>{e.stopPropagation();if(!stackOpen){stackOpen=true;layoutStack();el.querySelector('.stk-h span').textContent='Tap a card for details';tone(520,.03);return}
+  const s=ss[+c.dataset.i];openSheet(`<h3>${s.day} · ${new Date(s.d+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</h3>`+s.ex.map(e=>`<h4>${esc(e.nm)}</h4><p class="num">${e.sets.map(([w,r])=>(w?w+' kg × ':'')+r).join(' · ')}</p>`).join('')+`<button class="sbtn" id="stc">Close</button>`);$('stc').onclick=closeSheet});
+ el.querySelector('.stk-h').onclick=()=>{stackOpen=!stackOpen;layoutStack();el.querySelector('.stk-h span').textContent=stackOpen?'Tap a card for details':'Tap to fan out'}}
+function layoutStack(){const el=$('stack'),cs=[...el.querySelectorAll('.stk')];if(!cs.length)return;const h=cs[0].offsetHeight||84;
+ cs.forEach((c,i)=>{const vis=stackOpen||i<3;c._a=vis?1:0;c.classList.toggle('back',!stackOpen&&i>0);c.style.zIndex=20-i;c.style.opacity=vis?1:0;
+  c.style.transform=stackOpen?`translateY(${i*(h+10)}px)`:`translateY(${i*12}px) scale(${1-i*.05})`});
+ el.style.height=(34+(stackOpen?cs.length*(h+10):h+24))+'px';refreshGlass()}
+
+/* ================= radial orb menu (hold SOS) ================= */
+const RAD=[['Breathe','◯',()=>{go('sos');setMode('breathe');$('start').click()}],['Clear the air','✦',()=>{go('sos');setMode('wipe')}],['Craving beaten','✓',()=>{if(S.view!=='sos')go('sos');setTimeout(()=>$('done').click(),60)}],['Log a cigarette','●',()=>logSmoke()]];
+function openRadial(){radialOpen=true;const r=$('sos').getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,R=132;tone(440,.04);
+ const wrap=$('radial');wrap.innerHTML=RAD.map(([t,ic],i)=>{const ang=Math.PI*(1.12+i*.13);return `<button class="orbb glass" data-r="full" data-fix="2" data-i="${i}" style="left:${cx-29}px;top:${cy-29}px;--x:${Math.cos(ang)*R}px;--y:${Math.sin(ang)*R}px;transition-delay:${i*45}ms"><span>${ic}</span><em>${t}</em></button>`}).join('');
+ wrap.classList.add('on');requestAnimationFrame(()=>requestAnimationFrame(()=>{wrap.classList.add('out');refreshGlass()}));
+ wrap.querySelectorAll('.orbb').forEach(b=>b.onclick=e=>{e.stopPropagation();const f=RAD[+b.dataset.i][2];closeRadial();setTimeout(f,120)});
+ wrap.onclick=closeRadial}
+function closeRadial(){const wrap=$('radial');wrap.classList.remove('out');setTimeout(()=>{wrap.classList.remove('on');wrap.innerHTML='';radialOpen=false;refreshGlass()},300)}
+
+/* ================= glass spotlight (exercise search) ================= */
+function spotlight(onPick){const sp=$('spot');let sel=0,res=[];
+ sp.innerHTML=`<div class="spbar glass" data-r="26" data-fix="2"><span class="spi">⌕</span><input id="spq" placeholder="Search exercises or a muscle" autocomplete="off" autocapitalize="off"><span class="spc" id="spc"></span></div><div class="spres glass" data-r="22" data-fix="1" id="spr"></div>`;
+ sp.classList.add('on');requestAnimationFrame(()=>{sp.classList.add('in');refreshGlass()});
+ const q=$('spq');setTimeout(()=>q.focus(),60);
+ const draw=()=>{const t=q.value.toLowerCase().trim();res=Object.values(LIB).filter(e=>!t||e.name.toLowerCase().includes(t)||e.primary_muscles.join(' ').replace(/_/g,' ').includes(t)||e.equipment===t).slice(0,8);sel=Math.min(sel,Math.max(res.length-1,0));
+  $('spc').textContent=t?`${res.length} match${res.length===1?'':'es'}`:'';
+  $('spr').innerHTML=res.map((e,i)=>`<button class="spo ${i===sel?'on':''}" data-i="${i}">${esc(e.name)}<span>${esc(e.primary_muscles.join(', ').replace(/_/g,' '))} · ${esc(e.equipment)}</span></button>`).join('')+(t?`<button class="spo" data-new="1">Create “${esc(q.value.trim())}” as a custom exercise<span>pick its main muscle next</span></button>`:'');
+  $('spr').querySelectorAll('.spo').forEach(b=>b.onclick=()=>{if(b.dataset.new){closeSpot();custom(q.value.trim())}else{const e=res[+b.dataset.i];closeSpot();onPick({id:e.id,nm:e.name,sets:3,rg:e.suggested_rep_range})}});refreshGlass()};
+ q.oninput=()=>{sel=0;draw()};q.onkeydown=e=>{if(e.key==='ArrowDown'){sel=Math.min(sel+1,res.length-1);draw()}else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);draw()}else if(e.key==='Enter'&&res[sel]){const x=res[sel];closeSpot();onPick({id:x.id,nm:x.name,sets:3,rg:x.suggested_rep_range})}else if(e.key==='Escape')closeSpot()};
+ sp.onclick=e=>{if(e.target===sp)closeSpot()};draw();
+ function custom(name){openSheet(`<h3>Custom exercise</h3><input class="field" id="cn" value="${esc(name)}"><h4>Main muscle</h4><div class="chips" id="cg">${Object.keys(GROUPS).map((g,i)=>`<button class="${i?'':'on'}">${g}</button>`).join('')}</div><button class="sbtn pri" id="cadd">Add</button>`);
+  sheet.querySelectorAll('#cg button').forEach(b=>b.onclick=()=>sheet.querySelectorAll('#cg button').forEach(x=>x.classList.toggle('on',x===b)));
+  $('cadd').onclick=()=>{const n=$('cn').value.trim();if(!n)return;const g=sheet.querySelector('#cg .on').textContent,id='custom_'+n.toLowerCase().replace(/[^a-z0-9]+/g,'_');
+   LIB[id]={id,name:n,primary_muscles:GROUPS[g].slice(0,1),equipment:'other',movement_pattern:'custom',alternatives:[],suggested_rep_range:'8-12'};st.custom=st.custom||{};st.custom[id]=LIB[id];save();onPick({id,nm:n,sets:3,rg:'8-12'})}}}
+function closeSpot(){const sp=$('spot');sp.classList.remove('in');document.activeElement&&document.activeElement.blur();setTimeout(()=>{sp.classList.remove('on');sp.innerHTML='';refreshGlass()},280)}
 
 /* ================= SOS ================= */
 const orb=$('orb'),tarc=$('tarc');
