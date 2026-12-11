@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.7.0';
+const VERSION='1.7.1';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -574,7 +574,7 @@ function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
  if(ks.length>=3)h+=card('hr',`<h2>Resting heart rate <span>${ks.length} days</span></h2><svg class="fig" id="hrfig"></svg>`);
  h+=`<p class="note" style="text-align:center">Everything stays encrypted on this phone</p>`;
  RO.forEach(r=>r.disconnect());RO.clear();
- $('dash').innerHTML=h;
+ $('dash').innerHTML=h;arrangeHome();
  cards=[...$('dash').querySelectorAll('.card')];cards.forEach(c=>{if(revealed.has(c.dataset.id)){c._a=1;c.style.opacity=1}else c._a=0});
  if($('gohealth'))$('gohealth').onclick=openHealth;if($('goquit'))$('goquit').onclick=openQuit;
  hold($('hsmoke'),900,logSmoke,'Logged');if($('esmoke'))$('esmoke').onclick=logEarlier;bindWater();
@@ -585,7 +585,19 @@ function renderHome(){sceneFromData();const q=quitStats(),sc=scores();
  if(ev.length>=1)drawDanger(ev);if(ks.length>=3)drawHr(ks);
  renderJourney();refreshGlass();measure()}
 function countTo(el,v){const from=+el.dataset.v||0,t0=performance.now();el.dataset.v=v;const tick=()=>{const k=Math.min((performance.now()-t0)/1200,1),e=1-Math.pow(1-k,3);el.textContent=Math.round(from+(v-from)*e);if(k<1)requestAnimationFrame(tick)};tick()}
-function tickHome(){const q=quitStats();if(!q){$('sfl').textContent='Quit day';$('sf').textContent='Not set';return}
+let showMore=false,lastCtx='';
+function homeCtx(){const now=Date.now(),h=new Date().getHours(),nd=nextDuty(),duty=!!nd&&(nd.rep-now<20*3600000);
+ const ph=h>=4&&h<11?'morning':h<17?'day':h<22?'evening':'night',dow=new Date().getDay();
+ const ord={morning:['rec','load','body','quit','fuel','stack'],day:['quit','fuel','stack','rec','load'],evening:['quit','stack','jr','fuel','why','rec'],night:['jr','quit','stack','rec']}[ph].slice();
+ if(duty)ord.unshift('duty');if(dow===0||dow===1)ord.push('recap');ord.push('connect');return {ph,key:ph+duty+dow,ord}}
+function arrangeHome(){const dash=$('dash'),c=homeCtx();lastCtx=c.key;const els=[...dash.children],id=e=>e.dataset.id||(e.querySelector('.card')||{dataset:{}}).dataset.id;
+ const top=[],rest=[];c.ord.forEach(k=>{const e=els.find(x=>id(x)===k);if(e&&!top.includes(e))top.push(e)});els.forEach(e=>{if(!top.includes(e))rest.push(e)});
+ const lab={morning:'This morning',day:'Today',evening:'This evening',night:'Tonight'}[c.ph];
+ dash.innerHTML='';const hd=document.createElement('p');hd.className='ctxh';hd.textContent=lab;dash.appendChild(hd);top.forEach(e=>dash.appendChild(e));
+ if(rest.length){const b=document.createElement('button');b.className='morebtn glass';b.dataset.r='20';const paint=()=>b.textContent=showMore?'Show less':`Everything else · ${rest.length} more`;paint();
+  const box=document.createElement('div');box.className='more'+(showMore?' on':'');rest.forEach(e=>box.appendChild(e));dash.appendChild(b);dash.appendChild(box);
+  b.onclick=()=>{showMore=!showMore;box.classList.toggle('on',showMore);paint();tone(showMore?540:460,.03);setTimeout(()=>{if(typeof refreshGlass==='function')refreshGlass()},50)}}}
+function tickHome(){if(lastCtx&&S.view==='home'&&!sheet.classList.contains('open')&&homeCtx().key!==lastCtx){renderHome();return}const q=quitStats();if(!q){$('sfl').textContent='Quit day';$('sf').textContent='Not set';return}
  if(q.pre){$('sfl').textContent='Quit day in';$('sf').textContent=dur(q.countdown)}else{$('sfl').textContent='Smoke-free';$('sf').textContent=dur(q.span)}}
 function drawDanger(ev){const hrs=Array(24).fill(0),tr={};ev.forEach(x=>{hrs[new Date(x.t).getHours()]++;(x.trig||[]).forEach(t=>tr[t]=(tr[t]||0)+1)});const mx=Math.max(...hrs),hi=hrs.indexOf(mx);
  figure($('dh'),(W,Hh)=>{const bw=W/24;return hrs.map((v,i)=>{const bh=Math.max(2,(Hh-18)*v/mx);return `<rect x="${i*bw+1}" y="${Hh-16-bh}" width="${bw-2}" height="${bh}" rx="2" fill="${i===hi?'#f2c27b':'rgba(246,243,236,.35)'}"/>`}).join('')+[0,6,12,18].map(i=>`<text x="${i*bw+1}" y="${Hh-2}" fill="rgba(246,243,236,.6)" font-size="11">${pad(i)}</text>`).join('')});
