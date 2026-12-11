@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.7.5';
+const VERSION='1.7.6';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -30,7 +30,7 @@ let st=DEF();
 let undoSnap=null,undoTimer=0;
 function undo(label){const snap=JSON.stringify(st),t0=Date.now(),start=performance.now();setTimeout(()=>{const txt=toastAt>=start?toastEl.textContent:label;undoSnap={snap,t0};
  toastEl.innerHTML='';const sp=document.createElement('span');sp.textContent=txt;const b=document.createElement('button');b.textContent='Undo';b.onclick=e=>{e.stopPropagation();doUndo()};toastEl.append(sp,b);
- toastEl.classList.add('on','undo');refreshGlass();clearTimeout(toastT);toastT=setTimeout(()=>{toastEl.classList.remove('on','undo');undoSnap=null},5000)},0)}
+ toastEl.classList.add('on','undo');refreshGlass();clearTimeout(toastT);toastT=setTimeout(()=>{toastEl.classList.remove('on');undoSnap=null;setTimeout(()=>{if(!toastEl.classList.contains('on'))toastEl.classList.remove('undo')},350)},5000)},0)}
 function doUndo(){if(!undoSnap)return;const cur=st.outbox||[],u=undoSnap;undoSnap=null;st=JSON.parse(u.snap);st.outbox=cur.filter(i=>i.t<u.t0);save();
  toastEl.classList.remove('undo');toastEl.textContent='Undone';clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('on'),1400);tone(420,.04);
  closeSheet();sceneFromData();renderHome();if(typeof mkPlan==='function'&&st.workouts.plans){mkPlan();renderTrain()}}
@@ -754,6 +754,21 @@ function setsByGroup(sessions){const out={};sessions.forEach(s=>s.ex.forEach(e=>
 function sessIn(a,b){return st.workouts.sessions.filter(s=>{const t=new Date(s.d+'T12:00');return t>=a&&t<b})}
 function weekBars(){const ws=weekStart(),cur=sessIn(ws,new Date(+ws+7*D)),g=setsByGroup(cur);const rows=Object.keys(GROUPS).filter(k=>g[k]).map(k=>`<div class="mrow"><span>${k}</span><div class="bar"><i style="width:${Math.min(g[k]/12*100,100)}%;background:${g[k]>=10?'var(--good)':'var(--gold)'}"></i></div><b class="num">${g[k]}/12</b></div>`).join('');
  return rows?'<h4>Sets per muscle this week</h4>'+rows:''}
+function liftStats(){const m={},e1=(w,r)=>w*(1+Math.min(r,12)/30);
+ st.workouts.sessions.forEach(s=>s.ex.forEach(e=>{if(e.id==='zone2'||!e.sets.length)return;const bw=e.sets.every(x=>!x[0]);
+  const v=bw?Math.max(...e.sets.map(x=>x[1])):Math.max(...e.sets.map(([w,r])=>e1(w,r)));const best=e.sets.reduce((a,x)=>(x[0]>a[0]||(x[0]===a[0]&&x[1]>a[1]))?x:a,[0,0]);
+  const l=m[e.id]=m[e.id]||{id:e.id,nm:e.nm,bw,pts:[]};l.bw=l.bw&&bw;l.pts.push({d:s.d,v,best,dl:!!s.dl})}));
+ const cut=dayKey(new Date(Date.now()-30*D));
+ return Object.values(m).map(l=>{const P=l.pts.filter(p=>!p.dl).length?l.pts.filter(p=>!p.dl):l.pts,c=P[P.length-1].v,old=P.filter(p=>p.d<=cut),m30=old.length?old[old.length-1].v:P[0].v,top=P.reduce((a,p)=>p.v>a.v?p:a);
+  return Object.assign(l,{P,cur:c,d30:c-m30,pr:top.v,top:top.best,prd:top.d,last:P[P.length-1].d})}).sort((a,b)=>b.last.localeCompare(a.last)||b.P.length-a.P.length)}
+function openProgress(){const L=liftStats();
+ openSheet(`<h3>Lift progress</h3><p>Estimated one-rep max from your best set each session. Bodyweight moves show best reps. Deload weeks are left out.</p>${L.length?L.map((l,i)=>`<button class="lp" data-i="${i}"><div><b>${esc(l.nm)}</b><span>${l.P.length} session${l.P.length>1?'s':''} · best ${l.bw?l.top[1]+' reps':l.top[0]+' kg × '+l.top[1]}</span></div><div class="lpv"><b class="num">${Math.round(l.cur)}${l.bw?' reps':' kg'}</b><span class="${l.d30>0?'up':l.d30<0?'dn':''}">${Math.round(l.d30)?(l.d30>0?'+':'')+Math.round(l.d30)+' in 30 days':'steady'}</span></div></button>`).join(''):'<p class="note">Log a few sessions and each lift gets its own progress line here.</p>'}<button class="sbtn" id="stc">Close</button>`);
+ $('stc').onclick=closeSheet;sheet.querySelectorAll('.lp').forEach(b=>b.onclick=()=>liftDetail(L[+b.dataset.i]))}
+function liftDetail(l){const u=l.bw?'reps':'kg',fd=d=>new Date(d+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+ openSheet(`<h3>${esc(l.nm)}</h3><div class="stats num"><div>Now<b>${Math.round(l.cur)} ${u}</b></div><div>Best ever<b>${Math.round(l.pr)} ${u}</b></div><div>Last 30 days<b class="${l.d30>0?'up':l.d30<0?'dn':''}">${l.d30>0?'+':''}${Math.round(l.d30)} ${u}</b></div><div>Best set<b>${l.bw?l.top[1]+' reps':l.top[0]+' × '+l.top[1]}</b></div></div>
+ ${l.P.length>=2?'<svg class="fig" id="lpf"></svg>':'<p class="note">The chart appears after two sessions.</p>'}<h4>Sessions</h4>${l.pts.slice().reverse().slice(0,12).map(p=>`<div class="hrow"><span>${fd(p.d)}${p.dl?' · deload':''}</span><b>${l.bw?p.best[1]+' reps':p.best[0]+' kg × '+p.best[1]}</b><span class="num">${Math.round(p.v)} ${u}</span></div>`).join('')}<button class="sbtn" id="lpb">All lifts</button><button class="sbtn" id="stc">Close</button>`);
+ $('stc').onclick=closeSheet;$('lpb').onclick=openProgress;drawLine($('lpf'),l.P.map(p=>p.d),l.P.map(p=>Math.round(p.v)),u,'#f2c27b')}
+$('prog').onclick=openProgress;
 $('report').onclick=()=>{const ws=weekStart(),we=new Date(+ws+7*D),pw=new Date(+ws-7*D),cur=sessIn(ws,we),prev=sessIn(pw,ws);
  const vol=ss=>ss.reduce((a,s)=>a+s.ex.reduce((b,e)=>b+e.sets.reduce((c,[w,r])=>c+w*r,0),0),0),v1=vol(cur),v0=vol(prev);
  const g=setsByGroup(cur),planned=st.workouts.target||4;
