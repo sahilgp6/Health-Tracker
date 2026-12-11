@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.7.1';
+const VERSION='1.7.2';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -416,7 +416,7 @@ function drawVo2(){const ks=Object.keys(st.health.days).sort().filter(k=>st.heal
 /* ================= journal and what moves your numbers ================= */
 const TAGS=['Late coffee','Alcohol','Night flight','Early report','Long duty','Ate late','Stressed','Screens in bed','Meditated','Sauna or stretch'];
 function journalCard(){const td=st.journal[dayKey()]||[];return card('jr',`<h2>Journal <span>tag today, see what changes tomorrow</span></h2><div class="chips" id="jr">${TAGS.map(t=>`<button class="${td.includes(t)?'on':''}">${t}</button>`).join('')}</div>`)}
-function autoTags(k){const t=[];if(st.smokes.some(x=>dayKey(new Date(x.t))===k))t.push('Smoked');if(st.intake.caf.some(c=>dayKey(new Date(c.t))===k&&new Date(c.t).getHours()>=14))t.push('Coffee after 2 pm');if(st.workouts.sessions.some(s=>s.d===k))t.push('Trained');(st.duties||[]).forEach(d=>{if(isNight(d)&&dayKey(new Date(d.rep))===k)t.push('Night flight');if(new Date(d.rep).getHours()<6&&dayKey(new Date(d.rep))===nextKey(k))t.push('Early report')});if(((st.intake.protein||{})[k]||0)>=st.settings.proteinGoal)t.push('Hit protein');return t}
+function autoTags(k){const t=[];if(st.smokes.some(x=>dayKey(new Date(x.t))===k))t.push('Smoked');if(st.intake.caf.some(c=>dayKey(new Date(c.t))===k&&new Date(c.t).getHours()>=14))t.push('Coffee after 2 pm');if(st.workouts.sessions.some(s=>s.d===k))t.push('Trained');(st.duties||[]).forEach(d=>{if(isNight(d)&&dayKey(new Date(d.rep))===k)t.push('Night flight');if(lh(d.rep,dz(d).o0)<6&&dayKey(new Date(d.rep))===nextKey(k))t.push('Early report')});if(((st.intake.protein||{})[k]||0)>=st.settings.proteinGoal)t.push('Hit protein');return t}
 function nextKey(k){return dayKey(new Date(new Date(k+'T12:00').getTime()+D))}
 function insights(){const out=[];const days=Object.keys(st.health.days).sort();if(days.length<6)return out;
  const val=k=>{const sd=scoreDay(k);if(sd&&sd.recovery!=null)return ['recovery',sd.recovery];const d=st.health.days[k];return d&&d.hrv!=null?['HRV',d.hrv]:null};
@@ -464,31 +464,43 @@ const fmtT=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-d
 const fmtDT=t=>new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+' · '+fmtT(t);
 const fmtZ=t=>new Date(t).toISOString().slice(11,16)+' UTC';
 const tzTxt=h=>h?(h>0?'+':'−')+Math.abs(h)+' h':'None';
-function isNight(d){const end=Math.min(d.rel,d.rep+14*3600000);for(let t=d.rep;t<end;t+=15*60000){const h=new Date(t).getHours();if(h>=2&&h<5)return true}return false}
+const STZ={DXB:4,AUH:4,SHJ:4,MCT:4,RKT:4,DWC:4,DOH:3,BAH:3,KWI:3,DMM:3,RUH:3,JED:3,MED:3,SIN:8,KUL:8,BKK:7,DMK:7,DAC:6,KTM:5.75};
+const HR=3600000,lh=(t,o)=>(((t/HR+o)%24)+24)%24,atH=(t,o,h)=>t-lh(t,o)*HR+h*HR;
+const fmtL=(t,o)=>{const x=new Date(t+o*HR);return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][x.getUTCDay()]+' '+String(x.getUTCHours()).padStart(2,'0')+':'+String(x.getUTCMinutes()).padStart(2,'0')};
+function dz(d){const sts=(d.lbl||'').split(/\s+/).filter(x=>/^[A-Z]{3}$/.test(x)),ph=-new Date(d.rep).getTimezoneOffset()/60;
+ if(sts.length){const a=sts[0],b=sts[sts.length-1];return {a,b,o0:STZ[a]??5.5,o1:STZ[b]??5.5,roster:true}}return {a:'',b:'',o0:ph,o1:d.tz?5.5+d.tz:ph}}
+function isNight(d){const o=dz(d).o0,end=Math.min(d.rel,d.rep+14*HR);for(let t=d.rep;t<end;t+=15*60000){const h=lh(t,o);if(h>=2&&h<5)return true}return false}
 function disrupted(){const out=new Set();(st.duties||[]).forEach(d=>{if(isNight(d)){out.add(dayKey(new Date(d.rel)));out.add(dayKey(new Date(d.rel+D)))}
- if(new Date(d.rep).getHours()<6)out.add(dayKey(new Date(d.rep)));
+ if(lh(d.rep,dz(d).o0)<6)out.add(dayKey(new Date(d.rep)));
  if(d.lay&&Math.abs(d.tz)>=3)for(let t=d.rep;t<=d.rel+D;t+=D)out.add(dayKey(new Date(t)))});return out}
 function nextDuty(){const now=Date.now();return (st.duties||[]).filter(d=>d.rel>now).sort((a,b)=>a.rep-b.rep)[0]}
-function dutyPlan(d){const wake=d.rep-(st.settings.wakeBuf||90)*60000;let bed=wake-7.5*3600000;const tips=[];const night=isNight(d);
- const bh=new Date(bed).getHours();if(!night&&bh>=12&&bh<21){const b=new Date(bed);b.setHours(21,0,0,0);bed=+b;const got=(wake-bed)/3600000;tips.push(got<6.5?`An early report. Bed at 21:00 still gives only ${got.toFixed(1)} h, so nap 20 to 90 minutes in the early afternoon.`:'An early report. Dim the lights and put the phone away from about 20:00 so you fall asleep on time.')}
- let caf=bed-8*3600000;
- if(night){bed=d.rep-9*3600000;const b=new Date(d.rep);b.setHours(14,0,0,0);caf=d.rel-4*3600000;tips.push('Night duty. Sleep normally the night before, then nap 90 minutes in the afternoon before report. Caffeine is fine until 4 hours before the end of duty.','After release, sleep 3 to 4 hours only, then stay up until local evening.');
-  return {night,wake:null,bed:+b,caf,tips:tips.concat(lightTips(d))}}
- return {night,wake,bed,caf,tips:tips.concat(lightTips(d))}}
+function dutyPlan(d){const z=dz(d),buf=(st.settings.wakeBuf||90)*60000,R=d.rep,E=d.rel,rh=lh(R,z.o0),eh=lh(E,z.o1),night=isNight(d),S=[],tips=[];
+ const add=(t,o,x,k)=>S.push({t,o,x,k:k||''});
+ add(R,z.o0,'Report'+(z.a?' at '+z.a:''),'key');add(E,z.o1,'Release'+(z.b?' at '+z.b:''),'key');
+ if(night&&rh>=14){add(R-4*HR,z.o0,'Nap for 90 minutes');add(R-buf,z.o0,'Alarm');tips.push('Night duty. Sleep normally the night before. Keep the nap to 90 minutes so you wake up clear.')}
+ else if(rh>=14){tips.push('Afternoon report. Sleep in if you can, and a 20 minute nap before you leave helps.')}
+ else{const wake=R-buf;let bed=wake-7.5*HR;const bh=lh(bed,z.o0);if(bh>=12&&bh<19)bed=atH(bed,z.o0,19);const got=(wake-bed)/HR;
+  add(bed-8*HR,z.o0,'Last coffee before sleep');add(bed,z.o0,'In bed, lights out');add(wake,z.o0,'Alarm');
+  if(got<6.5){add(atH(bed,z.o0,14),z.o0,'Nap, up to 90 minutes');tips.push(`Only ${got.toFixed(1)} hours of sleep fit before this report, so the afternoon nap matters.`)}
+  if(rh<7)tips.push('Very early report. Dim the lights and put the phone away an hour before bed.')}
+ if((eh>=21||eh<10)&&E-4*HR>R)add(E-4*HR,z.o1,'Last coffee on duty, so you can sleep after release');
+ if(night&&eh<12)tips.push('After release, sleep 3 to 4 hours only, then stay up until the evening.');
+ S.sort((a,b)=>a.t-b.t);return {z,steps:S,tips:tips.concat(lightTips(d))}}
 function lightTips(d){const a=Math.abs(d.tz||0);if(a<3)return a?['Small time change. Keep your normal routine.']:[];
  if((d.lay||0)<=2)return [`Short layover across ${a} h. Stay on home time: sleep when it is night at home if you can, and wear sunglasses in bright light at the wrong times.`];
  return [d.tz>0?'Going east. Get bright light in the destination morning, avoid it late in the evening, and move bedtime about an hour earlier each day.':'Going west. Get light in the destination late afternoon and evening, avoid it early in the morning, and move bedtime later each day.']}
 function dutyCard(){const d=nextDuty();if(!d)return card('duty',`<h2>Pilot mode</h2><p class="note">Add your next duty for a sleep window, caffeine cutoff and time-zone plan.</p><button class="cta" id="dadd">Add a duty</button>`);
- const p=dutyPlan(d),on=Date.now()>=d.rep;
- return card('duty',`<h2>${on?'On duty':'Next duty'}${d.lbl?' · '+esc(d.lbl):''} <span>report ${fmtDT(d.rep)}${new Date().getTimezoneOffset()?' · '+fmtZ(d.rep):''}</span></h2><div class="stats num" style="margin-top:6px">${p.night?`<div>Nap from<b>${fmtT(p.bed)}</b></div>`:`<div>Bed by<b>${fmtT(p.bed)}</b></div><div>Wake<b>${fmtT(p.wake)}</b></div>`}<div>Caffeine until<b>${fmtT(p.caf)}</b></div><div>Time change<b>${tzTxt(d.tz)}</b></div></div>${p.tips.map(t=>`<div class="tip">${t}</div>`).join('')}<button class="cta" id="dlist">Duties</button>`)}
+ const p=dutyPlan(d),z=p.z,on=Date.now()>=d.rep,now=Date.now(),dif=z.o1-z.o0;
+ const sub=z.roster?(dif?`Local time at each airport. ${z.b} is ${Math.abs(dif)} h ${dif>0?'ahead of':'behind'} ${z.a}.`:'Local time at each airport'):"Your phone's time";
+ return card('duty',`<h2>${on?'On duty':'Next duty'}${z.a?` · ${z.a}${z.b&&z.b!==z.a?' → '+z.b:''}`:''}<span>${sub}</span></h2><div class="tline">${p.steps.map(r=>`<div class="${r.k}${r.t<now?' past':''}"><b class="num">${fmtL(r.t,r.o)}</b><span>${r.x}${z.roster&&r.o!==z.o0?` <em>${z.b} time</em>`:''}</span></div>`).join('')}</div>${p.tips.map(t=>`<div class="tip">${t}</div>`).join('')}<button class="cta" id="dlist">Duties</button>`)}
 function dutyList(){const ds=(st.duties||[]).filter(d=>d.rel>Date.now()-2*D).sort((a,b)=>a.rep-b.rep);
- openSheet(`<h3>Duties</h3><p>Shown in your phone's current time, with UTC in brackets. Duty nights stay out of your recovery baseline.</p>${ds.length?ds.map(d=>`<div class="drow"><div><b>${fmtDT(d.rep)}</b> <span>(${fmtZ(d.rep)})</span><br><span>${d.lbl?esc(d.lbl)+' · ':''}to ${fmtDT(d.rel)} (${fmtZ(d.rel)}) · ${tzTxt(d.tz)}${d.lay?' · '+d.lay+' night layover':''}${isNight(d)?' · night':''}</span></div><button data-id="${d.id}" aria-label="Delete duty">✕</button></div>`).join(''):'<p class="note">No upcoming duties.</p>'}<button class="sbtn pri" id="dimp">Import roster PDF</button><input type="file" id="dimf" accept="application/pdf,.pdf" hidden><button class="sbtn" id="dnew">Add a duty by hand</button><button class="sbtn" id="stc">Close</button>`);
+ openSheet(`<h3>Duties</h3><p>Shown in local time at each airport, with UTC for checking against the roster. Duty nights stay out of your recovery baseline.</p>${ds.length?ds.map(d=>`<div class="drow"><div><b>${fmtL(d.rep,dz(d).o0)}${dz(d).a?' '+dz(d).a:''}</b> <span>${new Date(d.rep).getDate()} ${new Date(d.rep).toLocaleDateString('en-GB',{month:'short'})} · ${fmtZ(d.rep)}</span><br><span>${d.lbl?esc(d.lbl)+' · ':''}release ${fmtL(d.rel,dz(d).o1)}${dz(d).b?' '+dz(d).b:''} · ${tzTxt(d.tz)}${d.lay?' · '+d.lay+' night layover':''}${isNight(d)?' · night':''}</span></div><button data-id="${d.id}" aria-label="Delete duty">✕</button></div>`).join(''):'<p class="note">No upcoming duties.</p>'}<button class="sbtn pri" id="dimp">Import roster PDF</button><input type="file" id="dimf" accept="application/pdf,.pdf" hidden><button class="sbtn" id="dnew">Add a duty by hand</button><button class="sbtn" id="stc">Close</button>`);
  sheet.querySelectorAll('.drow button').forEach(b=>b.onclick=()=>{st.duties=st.duties.filter(d=>d.id!==b.dataset.id);save();dutyList();renderHome()});$('dnew').onclick=()=>dutyForm();$('stc').onclick=closeSheet;$('dimp').onclick=()=>$('dimf').click();$('dimf').onchange=e=>{const f=e.target.files[0];if(f)importRoster(f)}}
 const loadScript=src=>new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`))return res();const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=()=>rej(new Error('Could not load '+src));document.head.appendChild(sc)});
 async function importRoster(file){toast('Reading roster…');try{await loadScript('js/pdf/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='js/pdf/pdf.worker.min.js';await loadScript('js/roster.js');
  const ds=await Roster.read(new Uint8Array(await file.arrayBuffer()),'BOM');if(!ds.length){toast('No duties found in that PDF');return}
  const up=ds.filter(d=>d.rel>Date.now()-2*D);
- openSheet(`<h3>Roster</h3><p>Found ${ds.length} duties${up.length<ds.length?`, ${up.length} still ahead`:''}. Times read as UTC and shown here in your phone's time.</p>${ds.map(d=>`<div class="drow"><div><b>${fmtDT(d.rep)}</b> <span>(${fmtZ(d.rep)})</span><br><span>${esc(d.lbl)} · release ${fmtT(d.rel)}${d.tz?' · '+tzTxt(d.tz):''}</span></div></div>`).join('')}<button class="sbtn pri" id="rsave">Add these duties</button><button class="sbtn" id="stc">Cancel</button>`);
+ openSheet(`<h3>Roster</h3><p>Found ${ds.length} duties${up.length<ds.length?`, ${up.length} still ahead`:''}. Times read as UTC and shown in local time at each airport.</p>${ds.map(d=>{const z=dz(d);return `<div class="drow"><div><b>${fmtL(d.rep,z.o0)} ${z.a}</b> <span>${new Date(d.rep).getUTCDate()} ${new Date(d.rep).toLocaleDateString('en-GB',{month:'short'})} · ${fmtZ(d.rep)}</span><br><span>${esc(d.lbl)} · release ${fmtL(d.rel,z.o1)} ${z.b}</span></div></div>`}).join('')}<button class="sbtn pri" id="rsave">Add these duties</button><button class="sbtn" id="stc">Cancel</button>`);
  $('stc').onclick=closeSheet;$('rsave').onclick=()=>{const a=Math.min(...ds.map(d=>d.rep))-3600000,b=Math.max(...ds.map(d=>d.rel))+3600000;
   st.duties=(st.duties||[]).filter(d=>!(d.rep>=a&&d.rep<=b&&(d.src==='roster'||ds.some(x=>Math.abs(x.rep-d.rep)<3600000)))).filter(d=>d.rel>Date.now()-30*D);
   ds.forEach(d=>st.duties.push(Object.assign({id:Math.random().toString(36).slice(2,9)},d)));save();closeSheet();toast(`Added ${ds.length} duties`);renderHome()}}
@@ -597,7 +609,8 @@ function arrangeHome(){const dash=$('dash'),c=homeCtx();lastCtx=c.key;const els=
  if(rest.length){const b=document.createElement('button');b.className='morebtn glass';b.dataset.r='20';const paint=()=>b.textContent=showMore?'Show less':`Everything else · ${rest.length} more`;paint();
   const box=document.createElement('div');box.className='more'+(showMore?' on':'');rest.forEach(e=>box.appendChild(e));dash.appendChild(b);dash.appendChild(box);
   b.onclick=()=>{showMore=!showMore;box.classList.toggle('on',showMore);paint();tone(showMore?540:460,.03);setTimeout(()=>{if(typeof refreshGlass==='function')refreshGlass()},50)}}}
-function tickHome(){if(lastCtx&&S.view==='home'&&!sheet.classList.contains('open')&&homeCtx().key!==lastCtx){renderHome();return}const q=quitStats();if(!q){$('sfl').textContent='Quit day';$('sf').textContent='Not set';return}
+function checkCtx(){if(lastCtx&&S.view==='home'&&!sheet.classList.contains('open')&&homeCtx().key!==lastCtx)renderHome()}
+function tickHome(){const q=quitStats();if(!q){$('sfl').textContent='Quit day';$('sf').textContent='Not set';return}
  if(q.pre){$('sfl').textContent='Quit day in';$('sf').textContent=dur(q.countdown)}else{$('sfl').textContent='Smoke-free';$('sf').textContent=dur(q.span)}}
 function drawDanger(ev){const hrs=Array(24).fill(0),tr={};ev.forEach(x=>{hrs[new Date(x.t).getHours()]++;(x.trig||[]).forEach(t=>tr[t]=(tr[t]||0)+1)});const mx=Math.max(...hrs),hi=hrs.indexOf(mx);
  figure($('dh'),(W,Hh)=>{const bw=W/24;return hrs.map((v,i)=>{const bh=Math.max(2,(Hh-18)*v/mx);return `<rect x="${i*bw+1}" y="${Hh-16-bh}" width="${bw-2}" height="${bh}" rx="2" fill="${i===hi?'#f2c27b':'rgba(246,243,236,.35)'}"/>`}).join('')+[0,6,12,18].map(i=>`<text x="${i*bw+1}" y="${Hh-2}" fill="rgba(246,243,236,.6)" font-size="11">${pad(i)}</text>`).join('')});
@@ -864,7 +877,7 @@ async function boot(){
  await loadVault();
  Object.assign(LIB,st.custom||{});
  try{localLock=await idb.get('lock')}catch(e){}
- S.night=(hour()>=19||hour()<5)?1:0;setInterval(()=>{S.night=(hour()>=19||hour()<5)?1:0;tickHome()},60000);
+ S.night=(hour()>=19||hour()<5)?1:0;setInterval(()=>{S.night=(hour()>=19||hour()<5)?1:0;tickHome();checkCtx()},60000);
  sceneFromData();
  onHomeReady=async()=>{if(localLock)await unlockFlow();
   renderHome();await libReady;Object.assign(LIB,st.custom||{});mkPlan();
