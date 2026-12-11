@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.7.4';
+const VERSION='1.7.5';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -196,7 +196,7 @@ function stepReveal(){for(const c of cards){if(c._a>=1||c.offsetParent===null)co
  if(c._go){c._a=Math.min(1,c._a+.035);const k=1-Math.pow(1-c._a,3);c.style.opacity=k;c.style.transform=k<1?`translateY(${(1-k)*34}px) scale(${.97+.03*k})`:'';if(c._a>=1&&c.dataset.id)revealed.add(c.dataset.id)}}}
 const TW=[];function tween(o,k,a,b,d,cb){for(let i=TW.length-1;i>=0;i--)if(TW[i].o===o&&TW[i].k===k)TW.splice(i,1);TW.push({o,k,a,b,d,t:0,cb})}
 function stepTween(dt){for(let i=TW.length-1;i>=0;i--){const w=TW[i];w.t+=dt;const k=Math.min(w.t/w.d,1),e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;w.o[w.k]=w.a+(w.b-w.a)*e;if(k>=1){TW.splice(i,1);w.cb&&w.cb()}}}
-const PLACE={home:'',train:'trail',sos:'lake'};
+const PLACE={home:'',train:'trail',sos:''};
 const VIEWS={home:{z:1,fx:.5,fy:.36},train:{z:1.03,fx:.5,fy:.5},sos:{z:1.02,fx:.5,fy:.5}};
 const LEG={trail:['fly-trail-back','fly-trail'],lake:['fly-lake-back','fly-lake']};
 function legsFor(f,t){const L=[];if(f)L.push(LEG[f][0]);if(t)L.push(LEG[t][1]);return L}
@@ -254,12 +254,12 @@ addEventListener('pointermove',e=>{S.px=e.clientX/innerWidth*2-1;S.py=e.clientY/
 
 /* ================= navigation and sheet ================= */
 const scrollMem={home:0,train:0};
-function go(v){if(v===S.view)return;if(S.view!=='sos')scrollMem[S.view]=SC.y;closeSheet();S.vel=60;
+function go(v){if(v===S.view)return;const old=S.view;if(S.view!=='sos')scrollMem[S.view]=SC.y;closeSheet();S.vel=60;
  if(v==='sos')S.prev=S.view;
  if(v!=='sos')document.querySelectorAll('#content .view').forEach(el=>el.classList.toggle('on',el.id==='v-'+v));
  $('v-sos').classList.toggle('on',v==='sos');scroller.style.visibility=v==='sos'?'hidden':'';
  const from=S.pName,to=PLACE[v];document.body.classList.toggle('hide-nav',v==='sos');S.view=v;
- if(from!==to&&gl){const legs=legsFor(from,to);if(legs.length&&legs.every(k=>VID[k]&&VID[k]._ok)&&(!to||(IMG[to]&&IMG[to+'D']))){fly(legs);if(v!=='sos')content.style.opacity=0}}
+ if(from!==to&&gl&&v!=='sos'&&old!=='sos'){const legs=legsFor(from,to);if(legs.length&&legs.every(k=>VID[k]&&VID[k]._ok)&&(!to||(IMG[to]&&IMG[to+'D']))){fly(legs);if(v!=='sos')content.style.opacity=0}}
  if(v==='sos'){sosReset();refreshGlass();return}
  document.querySelectorAll('.tab button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));lens(document.querySelector('.tab'));
  if(v==='train')renderTrain();if(v==='home')renderHome();refreshGlass();setScroll(scrollMem[v]||0)}
