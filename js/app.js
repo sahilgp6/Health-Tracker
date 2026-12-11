@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.1.3';
+const VERSION='1.2.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -70,15 +70,7 @@ const SC={y:0,v:0,drag:false,max:0,lock:'',sx:0,sy:0,y0:0,samples:[]};
 const clampY=y=>Math.min(Math.max(y,0),SC.max);
 function measure(){SC.max=Math.max(0,content.scrollHeight-(scroller.clientHeight||VH))}
 new ResizeObserver(measure).observe(content);
-function setScroll(y){SC.v=0;measure();SC.y=clampY(y)}
-scroller.addEventListener('touchstart',e=>{if(e.target.closest('.hdl,.liq,.hold,.slide'))return;const t=e.touches[0];SC.drag=true;SC.lock='';SC.sx=t.clientX;SC.sy=t.clientY;SC.y0=SC.y;SC.v=0;SC.samples=[[performance.now(),SC.y]]},{passive:true});
-scroller.addEventListener('touchmove',e=>{if(!SC.drag)return;const t=e.touches[0],dx=t.clientX-SC.sx,dy=t.clientY-SC.sy;
- if(!SC.lock){if(Math.abs(dy)>6&&Math.abs(dy)>Math.abs(dx))SC.lock='y';else if(Math.abs(dx)>6)SC.lock='x'}
- if(SC.lock!=='y')return;e.preventDefault();let ny=SC.y0-dy;if(ny<0)ny*=.38;else if(ny>SC.max)ny=SC.max+(ny-SC.max)*.38;
- SC.y=ny;const now=performance.now();SC.samples.push([now,ny]);while(SC.samples.length>2&&now-SC.samples[0][0]>90)SC.samples.shift()},{passive:false});
-const tend=()=>{if(!SC.drag)return;SC.drag=false;if(SC.lock==='y'&&SC.samples.length>1){const a=SC.samples[0],b=SC.samples[SC.samples.length-1],dt=b[0]-a[0];if(dt>0&&performance.now()-b[0]<60)SC.v=(b[1]-a[1])/dt}SC.lock=''};
-scroller.addEventListener('touchend',tend);scroller.addEventListener('touchcancel',tend);
-scroller.addEventListener('wheel',e=>{e.preventDefault();SC.v=0;SC.y=clampY(SC.y+e.deltaY)},{passive:false});
+function setScroll(y){scroller.scrollTop=y;SC.y=scroller.scrollTop}
 function stepScroll(dt){if(SC.drag)return;const ms=dt*1000;
  if(SC.v){SC.y+=SC.v*ms;SC.v*=Math.pow(.9975,ms);if(Math.abs(SC.v)<.008)SC.v=0}
  if(SC.y<0||SC.y>SC.max){const tg=clampY(SC.y);SC.v*=Math.pow(.98,ms);SC.y+=(tg-SC.y)*Math.min(1,ms*.012);if(Math.abs(tg-SC.y)<.3){SC.y=tg;SC.v=0}}}
@@ -175,7 +167,7 @@ function afterHome(){
  setTimeout(()=>{for(let i=1;i<=JN;i++){const im=new Image();im.decoding='async';im.src='a/j'+pad(i)+'.jpg';jf.push(im)}},1500)}
 function size(){VH=cv.clientHeight||innerHeight;dpr=Math.min(devicePixelRatio||1,S.dprCap);cv.width=Math.round(innerWidth*dpr);cv.height=Math.round(VH*dpr);if(gl){gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(U.uR,cv.width,cv.height);gl.uniform1f(U.uDp,dpr)}measure()}
 let glassEls=[];
-function refreshGlass(){const sos=S.view==='sos';glassEls=[...document.querySelectorAll('.glass[data-fix]'),...document.querySelectorAll('.glass:not([data-fix])')].filter(el=>sos?!el.closest('#scroller'):!el.closest('#v-sos'));glassEls.forEach(el=>el._inC=!!el.closest('#content'))}
+function refreshGlass(){const sos=S.view==='sos';glassEls=[...document.querySelectorAll('.glass[data-fix]'),...document.querySelectorAll('.glass:not([data-fix])')].filter(el=>!el.closest('#content')&&(sos||!el.closest('#v-sos')));glassEls.forEach(el=>el._inC=!!el.closest('#content'))}
 function glassRects(){let n=0;const ca=+getComputedStyle(content).opacity;
  for(const el of glassEls){if(n>=16)break;if(el.dataset.ifon&&!el.classList.contains('on'))continue;const a=(el._a===undefined?1:el._a)*(el._inC?ca:1);if(a<.02)continue;const r=el.getBoundingClientRect();if(!r.width||r.bottom<0||r.top>VH)continue;
   const rad=el.dataset.r==='full'?Math.min(r.width,r.height)/2:(+el.dataset.r||20);
@@ -198,14 +190,14 @@ function fly(legs){S.legs=legs.map(k=>({k}));S.flT=-1}
 const J=$('journey'),pin=$('pin');let lastV=-1,msEls=[];
 function frame(now){
  const t=(now-S.t0)/1000,dt=Math.min((now-(S.lastT||now))/1000,.05);S.lastT=now;
- stepScroll(dt);stepTween(dt);content.style.transform=`translate3d(0,${-SC.y}px,0)`;
+ SC.y=scroller.scrollTop;stepTween(dt);
  S.fa=S.fa*.95+dt*1000*.05;if(++S.fc>90&&S.fa>21&&S.dprCap>1){S.fc=0;S.dprCap=1;size()}
  const y=SC.y,dy=Math.abs(y-S.lastY);S.lastY=y;S.vel+=(Math.min(dy,80)-S.vel)*.15;
  S.ph+=dt*.018+S.vel*.0006;
  S.tx+=(Math.sin(t*.21)*.6+S.px*.9-S.tx)*.04;S.ty+=(Math.cos(t*.17)*.4+S.py*.6-S.ty)*.04;
  const home=S.view==='home',a=Math.min(Math.max(y,0)/VH,1);
  let e=0,p=0;
- if(home){const jt=J.offsetTop,jh=J.offsetHeight,rel=y-jt;pin.style.transform=`translate3d(0,${Math.min(Math.max(rel,0),jh-VH)}px,0)`;
+ if(home){const jr=J.getBoundingClientRect(),jh=jr.height,rel=-jr.top;
   e=Math.min(Math.max(1+rel/VH,0),1);p=Math.min(Math.max(rel/(jh-VH),0),1);
   $('pg').style.width=(p*100)+'%';const k=Math.min(msEls.length-1,Math.floor(p*msEls.length*.999));
   msEls.forEach((el,i)=>{const on=i===k&&rel>-VH*.4?1:0;el._a+=(on-el._a)*.12;if(el._a<.01)el._a=0;el.style.opacity=el._a;el.style.transform=`translateY(${(1-el._a)*18}px)`})}
@@ -220,7 +212,7 @@ function frame(now){
  else{S.flv=Math.max(0,S.flv-dt*1.6);
   if(want!==S.pName){S.pT=0;if(S.pv<.01){if(want){if(IMG[want]&&IMG[want+'D'])landAt(want)}else S.pName=''}}else S.pT=want?1:0;
   S.pv+=(S.pT-S.pv)*.028*(dt*60);if(Math.abs(S.pT-S.pv)<.002)S.pv=S.pT}
- const still=!SC.drag&&Math.abs(SC.v)<.05&&!S.legs.length,upOk=still&&now-S.lastUp>70;
+ const still=S.vel<1&&!S.legs.length,upOk=still&&now-S.lastUp>70;
  if(gl&&upOk){const hv=VID.home;if(S.pv<.5&&hv&&hv.readyState>=2&&!hv.paused&&hv.currentTime!==lastV&&homeLoaded>=4){S.lastUp=now;lastV=hv.currentTime;up('tC',hv)}
   else if(S.pName&&S.pv>.5){const pv=VID[S.pName];if(pv&&pv.readyState>=2&&!pv.paused&&pv.currentTime!==S.lastPV){S.lastUp=now;S.lastPV=pv.currentTime;up('tB',pv)}}}
  const nt=st.settings.night==='auto'?S.night:st.settings.night==='night'?1:0;S.ntv+=(nt-S.ntv)*.05;
@@ -460,13 +452,13 @@ function bindRow(row){const i=+row.dataset.i,sl=row.querySelector('.sl'),un=row.
  bindStepper('sw'+i,()=>x.w,v=>{x.w=v;saveDraft()},2.5,0,500);bindStepper('sr'+i,()=>x.reps,v=>{x.reps=v;saveDraft()},1,1,300);
  row.querySelectorAll('[data-a]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const a=b.dataset.a;
   if(a==='log')logSet(i);else if(a==='set+'){x.sets++;saveDraft();renderTrain()}else if(a==='set-'){x.sets=Math.max(1,x.sets-1);saveDraft();renderTrain()}else if(a==='del'){plan.splice(i,1);openIdx=-1;saveDraft();renderTrain()}});
- sl.addEventListener('pointerdown',ev=>{if(ev.target.closest('.hdl,button,.stepper'))return;sx=ev.clientX;sy=ev.clientY;dx=0;mode='p'});
+ let st0=0;sl.addEventListener('pointerdown',ev=>{if(ev.target.closest('.hdl,button,.stepper'))return;sx=ev.clientX;sy=ev.clientY;dx=0;mode='p';st0=scroller.scrollTop});
  sl.addEventListener('pointermove',ev=>{if(!mode)return;const mx=ev.clientX-sx,my=ev.clientY-sy;
   if(mode==='p'){if(Math.abs(my)>8&&Math.abs(my)>Math.abs(mx)){mode='';return}if(Math.abs(mx)>8){mode='s';try{sl.setPointerCapture(ev.pointerId)}catch(e){}}}
   if(mode==='s'){dx=mx;sl.style.transition='none';sl.style.transform=`translateX(${dx}px)`;un.style.opacity=Math.min(Math.abs(dx)/90,1);
    un.querySelector('.l').style.visibility=dx>0?'visible':'hidden';un.querySelector('.r').style.visibility=dx<0?'visible':'hidden'}});
  sl.addEventListener('pointerup',()=>{if(mode==='s'){sl.style.transition='';sl.style.transform='';un.style.opacity=0;if(dx>90)logSet(i);else if(dx<-90)swap(i)}
-  else if(mode==='p'&&Math.abs(SC.y-SC.y0)<4){openIdx=openIdx===i?-1:i;renderTrain()}mode=''});
+  else if(mode==='p'&&Math.abs(scroller.scrollTop-st0)<4){openIdx=openIdx===i?-1:i;renderTrain()}mode=''});
  sl.addEventListener('pointercancel',()=>{mode='';sl.style.transform='';un.style.opacity=0});
  const hd=row.querySelector('.hdl');hd.addEventListener('pointerdown',ev=>{ev.preventDefault();hd.setPointerCapture(ev.pointerId);row.classList.add('drag');
   const mv=e2=>{const y=e2.clientY;for(const r of [...$('exl').children]){if(r===row)continue;const b=r.getBoundingClientRect();if(y>b.top&&y<b.bottom){$('exl').insertBefore(row,y>b.top+b.height/2?r.nextSibling:r);break}}};
