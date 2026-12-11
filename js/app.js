@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.7.3';
+const VERSION='1.7.4';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -67,9 +67,18 @@ function lens(c,mode){if(!c)return;let L=c.querySelector('.lens');if(!L){L=docum
  const on=c.querySelector('button.on');if(!on)return;L.style.width=on.offsetWidth+'px';L.style.transform=`translateX(${on.offsetLeft}px)`;if(mode)L.className='lens '+mode;refreshGlass()}
 function ranges(root){root.querySelectorAll('input[type=range]').forEach(r=>{const f=()=>r.style.setProperty('--v',(r.value-r.min)/(r.max-r.min)*100+'%');f();r.addEventListener('input',f)})}
 function stepperHTML(id,val,unit){return `<div class="stepper" id="${id}"><button data-d="-1" aria-label="Less">−</button><b class="num"><span class="rv">${val}</span><small>${unit}</small></b><button data-d="1" aria-label="More">+</button></div>`}
-function bindStepper(id,get,set,step=1,min=0,max=999,fmt){const el=$(id);if(!el)return;el.querySelectorAll('button').forEach(b=>b.onclick=()=>{let v=Math.min(max,Math.max(min,+(get()+step*b.dataset.d).toFixed(2)));const old=get();set(v);const rv=el.querySelector('.rv'),dir=v>old?1:-1;if(v===old)return;tone(dir>0?560:480,.025);
- const out=rv.animate?rv.animate([{transform:'translateY(0)',opacity:1},{transform:`translateY(${-dir*70}%)`,opacity:0}],{duration:110,easing:'ease-in'}):null;
- const swapT=()=>{rv.textContent=fmt?fmt(v):v;rv.animate&&rv.animate([{transform:`translateY(${dir*70}%)`,opacity:0},{transform:'translateY(0)',opacity:1}],{duration:240,easing:'cubic-bezier(.34,1.56,.64,1)'})};out?out.onfinish=swapT:swapT()})}
+function bindStepper(id,get,set,step=1,min=0,max=999,fmt){const el=$(id);if(!el)return;const rv=el.querySelector('.rv');
+ const change=(dir,mult,fast)=>{const old=get();const v=Math.min(max,Math.max(min,+(old+step*mult*dir).toFixed(2)));if(v===old)return false;set(v);
+  if(fast){rv.getAnimations&&rv.getAnimations().forEach(a=>a.cancel());rv.textContent=fmt?fmt(v):v;return true}
+  tone(dir>0?560:480,.025);const out=rv.animate?rv.animate([{transform:'translateY(0)',opacity:1},{transform:`translateY(${-dir*70}%)`,opacity:0}],{duration:110,easing:'ease-in'}):null;
+  const swapT=()=>{rv.textContent=fmt?fmt(v):v;rv.animate&&rv.animate([{transform:`translateY(${dir*70}%)`,opacity:0},{transform:'translateY(0)',opacity:1}],{duration:240,easing:'cubic-bezier(.34,1.56,.64,1)'})};out?out.onfinish=swapT:swapT();return true};
+ el.querySelectorAll('button').forEach(b=>{const dir=+b.dataset.d;let t=0,iv=0,n=0,held=false;
+  const stop=()=>{clearTimeout(t);clearTimeout(iv)};
+  const tick=()=>{n++;const mult=n>28?5:n>14?2:1;if(!change(dir,mult,true)){stop();return}if(n%2===0)tone(dir>0?560:480,.012);iv=setTimeout(tick,Math.max(40,180-n*10))};
+  b.addEventListener('pointerdown',()=>{held=false;n=0;stop();t=setTimeout(()=>{held=true;tick()},380)});
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,stop));
+  b.addEventListener('contextmenu',e=>e.preventDefault());
+  b.onclick=()=>{if(held){held=false;return}change(dir,1,false)}})}
 const RO=new Map();function figure(svg,draw){if(!svg)return;const f=()=>{const W=svg.clientWidth,Hh=svg.clientHeight;if(W)svg.innerHTML=draw(W,Hh)};const ro=new ResizeObserver(f);ro.observe(svg);RO.set(svg,ro);f()}
 
 /* ================= world: scroller ================= */
