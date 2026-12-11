@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.1.0';
+const VERSION='1.1.1';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -647,7 +647,8 @@ async function boot(){
   if(!st.quit){openQuit()}else{const td=dayKey();if(st.lastOpen!==td){st.lastOpen=td;save();setTimeout(morning,500)}else checkMilestones()}
   sync(false);setInterval(()=>sync(false),10*60000);setInterval(checkMilestones,60000)};
  initGL();setTimeout(()=>lens(document.querySelector('.tab')),300);document.fonts&&document.fonts.ready.then(()=>lens(document.querySelector('.tab')));
- if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+ if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update();addEventListener('visibilitychange',()=>{if(!document.hidden)r.update()})}).catch(()=>{});
+  let reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloaded)return;reloaded=true;saveNow().then(()=>location.reload())})}
 }
 boot();
 })();
