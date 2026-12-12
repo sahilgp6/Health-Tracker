@@ -29,3 +29,7 @@ A private health app that runs inside a photoreal mountain world: a smoke-free j
 ## Credits
 
 Design tokens (type scale, text levels) informed by the Sitepeel DESIGN.md library (sitepeel.dev, CC BY 4.0).
+
+## Releasing
+
+Run `python3 tools/build.py` after changing anything in `a/` so media URLs get new content hashes.

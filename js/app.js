@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.9.0';
+const VERSION='1.9.1';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -46,7 +46,10 @@ async function loadVault(){try{await idb.open();KEY=await deviceKey();const v=aw
 const toastEl=$('toast');let toastT=0;
 let toastAt=0,undoT=0;
 function toast(t){toastAt=performance.now();toastEl.classList.remove('undo');toastEl.textContent=t;toastEl.classList.add('on');refreshGlass();clearTimeout(toastT);toastT=setTimeout(()=>{toastEl.classList.remove('on')},2600)}
-let ac=null;function tone(f,v=.06){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.type='sine';g.gain.setValueAtTime(0,ac.currentTime);g.gain.linearRampToValueAtTime(v,ac.currentTime+.08);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+1.6);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+1.7)}catch(e){}}
+const MV={"a/clear.jpg":"42747e4f","a/dawn.mp4":"37c50ef5","a/depth.jpg":"1cac5dcb","a/exercises.json":"3f860695","a/fly-lake-back.mp4":"93d89392","a/fly-lake.mp4":"cae6d476","a/fly-trail-back.mp4":"e3c94f98","a/fly-trail.mp4":"0dd0e3e2","a/haze.jpg":"16cfb2e7","a/home.mp4":"f87434e7","a/j01.jpg":"f3a0b762","a/j02.jpg":"abe17b23","a/j03.jpg":"7cf7fbf0","a/j04.jpg":"399643e0","a/j05.jpg":"814b7cc6","a/j06.jpg":"ae6fb8dd","a/j07.jpg":"2d34ea2d","a/j08.jpg":"7175c4b9","a/j09.jpg":"5e9ca7db","a/j10.jpg":"e941be2c","a/j11.jpg":"74bbe505","a/j12.jpg":"97e16d64","a/j13.jpg":"86fec365","a/j14.jpg":"9f4cef7f","a/j15.jpg":"167e396f","a/j16.jpg":"03e5bf37","a/j17.jpg":"f6a87982","a/j18.jpg":"dae135e0","a/j19.jpg":"e279cdfb","a/j20.jpg":"1012257f","a/j21.jpg":"319c0d06","a/j22.jpg":"d3ce07e2","a/j23.jpg":"d4b68ef7","a/j24.jpg":"f425dc14","a/j25.jpg":"cb6c74be","a/j26.jpg":"bdf1ce0a","a/j27.jpg":"8cad8dee","a/j28.jpg":"c685b2f8","a/j29.jpg":"0f634e5b","a/j30.jpg":"7303ff99","a/j31.jpg":"2126e111","a/j32.jpg":"5ca7f940","a/j33.jpg":"8fc65737","a/j34.jpg":"b8ea530f","a/j35.jpg":"438a331f","a/j36.jpg":"98167b64","a/lake.jpg":"8130c8fc","a/lake.mp4":"7ed54f02","a/lakeD.jpg":"845996f5","a/mid.jpg":"11c4f3ab","a/night.jpg":"5aa1f5d0","a/trail.jpg":"4b29071c","a/trail.mp4":"c88213c4","a/trailD.jpg":"795c717a","js/pdf/pdf.min.js":"96de3233","js/pdf/pdf.worker.min.js":"a53a71a2"};const mu=p=>p+(MV[p]?'?v='+MV[p]:'');
+let ac=null,mg=null;function tone(f,v=.06){try{const vol=st&&st.settings&&st.settings.vol!=null?st.settings.vol:80;if(!vol)return;
+ if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();const cp=ac.createDynamicsCompressor();cp.threshold.value=-14;cp.knee.value=10;cp.ratio.value=6;mg=ac.createGain();mg.connect(cp).connect(ac.destination)}
+ if(ac.state==='suspended')ac.resume();mg.gain.value=vol/100*4.5;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.type='sine';g.gain.setValueAtTime(0,ac.currentTime);g.gain.linearRampToValueAtTime(v,ac.currentTime+.08);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+1.6);o.connect(g).connect(mg);o.start();o.stop(ac.currentTime+1.7)}catch(e){}}
 function chord(){tone(392);setTimeout(()=>tone(494),130);setTimeout(()=>tone(587),260);setTimeout(()=>tone(784),420)}
 function hold(el,ms,done,okText){if(!el)return;let t0=0,raf=0;const sp=el.querySelector('span'),txt=sp.textContent;
  const step=()=>{const k=Math.min((performance.now()-t0)/ms,1);el.style.setProperty('--p',k);if(k<1){raf=requestAnimationFrame(step);return}
@@ -154,9 +157,12 @@ const U={},TEX={},IMG={},VID={};let dpr=1;
 const RC=new Float32Array(64),RX=new Float32Array(64);
 const wc=document.createElement('canvas');wc.width=180;wc.height=320;const wx=wc.getContext('2d');wx.fillStyle='#000';wx.fillRect(0,0,180,320);let wDirty=true;
 function up(k,src){if(!gl)return;const [t,i]=TEX[k];gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src)}catch(e){}}
-function loadImg(name,cb){const im=new Image();im.onload=()=>{IMG[name]=im;cb&&cb(im)};im.src='a/'+name+'.jpg'}
+function fallbackImg(name){const c=document.createElement('canvas');c.width=64;c.height=112;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,112);
+ if(/D$|depth/.test(name)){g.addColorStop(0,'#000');g.addColorStop(1,'#fff')}else{g.addColorStop(0,'#3d5a78');g.addColorStop(.45,'#9aa7b0');g.addColorStop(.6,'#5d6658');g.addColorStop(1,'#2a2f27')}x.fillStyle=g;x.fillRect(0,0,64,112);c.naturalWidth=64;c.naturalHeight=112;return c}
+function loadImg(name,cb){const im=new Image();let tries=0;im.onload=()=>{IMG[name]=im;cb&&cb(im)};
+ im.onerror=()=>{if(++tries===1){im.src='a/'+name+'.jpg'}else{const f=fallbackImg(name);IMG[name]=f;cb&&cb(f)}};im.src=mu('a/'+name+'.jpg')}
 function mkVideo(name,loop){const v=document.createElement('video');v.muted=true;v.loop=loop;v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('muted','');v.preload='auto';
- fetch('a/'+name+'.mp4').then(r=>r.blob()).then(b=>{v.src=URL.createObjectURL(b);v._ok=true;v.load()}).catch(()=>{});VID[name]=v;return v}
+ fetch(mu('a/'+name+'.mp4')).then(r=>{if(!r.ok)throw 0;return r}).catch(()=>fetch('a/'+name+'.mp4')).then(r=>r.blob()).then(b=>{v.src=URL.createObjectURL(b);v._ok=true;v.load()}).catch(()=>{});VID[name]=v;return v}
 let homeLoaded=0,onHomeReady=null;
 function initGL(){
  if(!gl){$('loader').remove();setTimeout(()=>onHomeReady&&onHomeReady(),50);return}
@@ -182,7 +188,7 @@ function afterHome(){
  mkVideo('dawn',false);mkVideo('home',true).addEventListener('canplay',function(){this.play().catch(()=>{})},{once:true});
  ['fly-trail','fly-trail-back','fly-lake','fly-lake-back'].forEach(n=>mkVideo(n,false));mkVideo('trail',true);mkVideo('lake',true);
  addEventListener('touchstart',()=>{VID.home&&VID.home.play().catch(()=>{})},{once:true});
- setTimeout(()=>{for(let i=1;i<=JN;i++){const im=new Image();im.decoding='async';im.src='a/j'+pad(i)+'.jpg';jf.push(im)}},1500)}
+ setTimeout(()=>{for(let i=1;i<=JN;i++){const im=new Image();im.decoding='async';im.src=mu('a/j'+pad(i)+'.jpg');jf.push(im)}},1500)}
 function size(){VH=cv.clientHeight||innerHeight;dpr=Math.min(devicePixelRatio||1,S.dprCap);cv.width=Math.round(innerWidth*dpr);cv.height=Math.round(VH*dpr);if(gl){gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(U.uR,cv.width,cv.height);gl.uniform1f(U.uDp,dpr)}measure()}
 let glassEls=[];
 function refreshGlass(){const sos=S.view==='sos';glassEls=[...document.querySelectorAll('.glass[data-fix]'),...document.querySelectorAll('.glass:not([data-fix])')].filter(el=>!el.closest('#content')&&(sos||!el.closest('#v-sos')));glassEls.forEach(el=>el._inC=!!el.closest('#content'))}
@@ -573,6 +579,14 @@ function cardioCard(){const ks=Object.keys(st.health.days).sort(),vk=ks.filter(k
  <p class="note" style="margin-top:12px">Zone 2 this week · ${Math.round(z2)} of 150 min</p><div class="bar"><i style="width:${Math.min(100,z2/150*100)}%;background:#8fc7e8"></i></div>`)}
 
 
+/* ================= offline files ================= */
+let OFF={have:0,total:0,busy:false};
+async function offlineCheck(fetchMissing){if(!('caches' in window))return OFF;const urls=Object.keys(MV).map(mu),c=await caches.open('ht-media');let have=0;const miss=[];
+ for(const u of urls){if(await c.match(u))have++;else miss.push(u)}OFF.have=have;OFF.total=urls.length;
+ if(fetchMissing&&miss.length&&navigator.onLine&&!OFF.busy){OFF.busy=true;for(const u of miss){try{const r=await fetch(u,{cache:'no-store'});if(r.ok){await c.put(u,r);OFF.have++;const el=$('soff');if(el)el.textContent=offText()}}catch(e){}}OFF.busy=false}
+ return OFF}
+const offText=()=>OFF.total?(OFF.have>=OFF.total?`All ${OFF.total} scenery files saved. Works fully offline.`:`${OFF.have} of ${OFF.total} scenery files saved${OFF.busy?', downloading…':'. Connect to Wi-Fi and tap Download.'}`):'Checking…';
+
 /* ================= modules ================= */
 const MODS=[['smoking','Quit smoking'],['training','Training'],['fuel','Water, protein and caffeine'],['stack','Daily stack'],['journal','Journal and insights'],['heart','Heart panel'],['pilot','Pilot mode'],['checkin','Check-in'],['recap','Weekly recap'],['cardio','Cardio fitness'],['streaks','Streaks']];
 const MODCARDS={smoking:['quit','tl','ins'],fuel:['fuel'],stack:['stack'],journal:['jr','why'],heart:['heart','hr'],pilot:['duty'],checkin:['body'],recap:['recap'],cardio:['cardio'],streaks:['streaks']};
@@ -757,7 +771,7 @@ const JM=[[20/1440,'20 minutes','Heart rate settles','Pulse and blood pressure b
 function renderJourney(){const q=quitStats(),fd=q&&!q.pre?q.freeDays:-1;$('ms').innerHTML=JM.map(([d,t,h,p])=>`<div class="glass" data-r="24"><div class="t">${t}${fd>=d?' · reached ✓':''}</div><h3>${h}</h3><p>${p}</p></div>`).join('');msEls=[...$('ms').children];msEls.forEach(el=>el._a=0)}
 
 /* ================= train ================= */
-let LIB={};const libReady=fetch('a/exercises.json').then(r=>r.json()).then(d=>{d.forEach(x=>LIB[x.id]=x)}).catch(()=>{});
+let LIB={};const libReady=fetch(mu('a/exercises.json')).catch(()=>fetch('a/exercises.json')).then(r=>r.json()).then(d=>{d.forEach(x=>LIB[x.id]=x)}).catch(()=>{});
 const TPL={Push:[['barbell_bench_press','Barbell Bench Press',4,'6-8'],['incline_dumbbell_bench_press','Incline Dumbbell Bench Press',3,'8-12'],['seated_dumbbell_shoulder_press','Seated Dumbbell Shoulder Press',3,'8-12'],['dumbbell_lateral_raise','Dumbbell Lateral Raise',3,'12-20'],['cable_tricep_pushdown','Cable Tricep Pushdown',3,'10-15'],['overhead_dumbbell_tricep_extension','Overhead Dumbbell Tricep Extension',2,'10-15']],
  Pull:[['lat_pulldown','Lat Pulldown',4,'8-12'],['barbell_bent_over_row','Barbell Bent-Over Row',3,'6-10'],['seated_cable_row','Seated Cable Row',3,'8-12'],['cable_face_pull','Cable Face Pull',3,'12-20'],['dumbbell_bicep_curl','Dumbbell Bicep Curl',3,'8-12'],['hammer_curl','Hammer Curl',2,'10-15']],
  Legs:[['barbell_back_squat','Barbell Back Squat',4,'5-10'],['romanian_deadlift','Barbell Romanian Deadlift',3,'6-10'],['leg_press','Leg Press',3,'8-15'],['lying_leg_curl','Lying Leg Curl',3,'10-15'],['standing_machine_calf_raise','Standing Machine Calf Raise',4,'10-15'],['zone2','Zone 2 cardio',1,'20-30']],
@@ -1001,6 +1015,7 @@ function openSettings(){const s=st.settings;
  openSheet(`<h3>Settings</h3><h4>Day and night</h4><div class="sol" id="sol"><button data-m="auto">Auto</button><button data-m="day">☀︎ Day</button><button data-m="night">☾ Night</button></div>
  <h4>Apple Health</h4><p>${st.health.last?'Last sync '+new Date(st.health.last).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Not synced yet'} · ${Object.keys(st.health.days).length} days stored</p><button class="sbtn" id="sh">Sync setup and status</button>
  <h4>Daily targets</h4><div class="frow"><div><p>Water</p>${stepperHTML('s-wg',s.waterGoal,'ml')}</div><div><p>Protein</p>${stepperHTML('s-pg',s.proteinGoal,'g')}</div></div>
+ <h4>Sound and offline</h4><p>Sound volume</p>${stepperHTML('s-vol',s.vol??80,'%')}<p id="soff">${offText()}</p><button class="sbtn" id="sdl">Download scenery for offline</button>
  <h4>Modules</h4><p>Switch whole sections off to keep Home simple. Your data stays.</p>${MODS.map(([k,l])=>`<div class="swrow"><span>${l}</span><button class="sw ${st.mods[k]===false?'':'on'}" data-mod="${k}" aria-label="${l}"><i></i></button></div>`).join('')}
  <h4>Pilot mode</h4><p>Wake-up before report</p>${stepperHTML('s-wb',s.wakeBuf,'min')}<button class="sbtn" id="sdu">Duties</button>
  <h4>Craving nudges</h4><div class="swrow"><span>Notify 15 min before danger hours</span><button class="sw ${s.nudges?'on':''}" id="snu" aria-label="Craving nudges"><i></i></button></div><p id="snh">${nudgeText()}</p>${s.nudges?'<button class="sbtn" id="snt">Send a test</button>':''}
@@ -1011,7 +1026,7 @@ function openSettings(){const s=st.settings;
  <button class="sbtn" id="sdone">Done</button><p style="margin-top:12px;text-align:center">Health Tracker ${VERSION} · works offline</p>`);$('sdone').onclick=closeSheet;
  const sol=$('sol');const paint=()=>{sol.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===s.night));lens(sol,s.night)};paint();
  sol.querySelectorAll('button').forEach(b=>b.onclick=()=>{s.night=b.dataset.m;save();paint();tone(b.dataset.m==='night'?330:520,.04)});
- bindStepper('s-wg',()=>s.waterGoal,v=>{s.waterGoal=v;save()},250,1000,6000);bindStepper('s-pg',()=>s.proteinGoal,v=>{s.proteinGoal=v;save()},5,40,300);$('sh').onclick=openHealth;sheet.querySelectorAll('[data-mod]').forEach(b=>b.onclick=()=>{const k=b.dataset.mod,on=st.mods[k]===false;st.mods[k]=on;b.classList.toggle('on',on);save();applyMods();renderHome()});bindStepper('s-wb',()=>s.wakeBuf,v=>{s.wakeBuf=v;save()},15,30,240);$('sdu').onclick=dutyList;if($('snt'))$('snt').onclick=()=>api('/push/test',{method:'POST'}).then(()=>toast('Test sent')).catch(e=>toast('Failed · '+e.message));
+ bindStepper('s-wg',()=>s.waterGoal,v=>{s.waterGoal=v;save()},250,1000,6000);bindStepper('s-pg',()=>s.proteinGoal,v=>{s.proteinGoal=v;save()},5,40,300);$('sh').onclick=openHealth;bindStepper('s-vol',()=>s.vol??80,v=>{s.vol=v;save();tone(660,.06)},10,0,100);offlineCheck(false).then(()=>{const e=$('soff');if(e)e.textContent=offText()});$('sdl').onclick=()=>{toast('Downloading in the background');offlineCheck(true).then(()=>{const e=$('soff');if(e)e.textContent=offText()})};sheet.querySelectorAll('[data-mod]').forEach(b=>b.onclick=()=>{const k=b.dataset.mod,on=st.mods[k]===false;st.mods[k]=on;b.classList.toggle('on',on);save();applyMods();renderHome()});bindStepper('s-wb',()=>s.wakeBuf,v=>{s.wakeBuf=v;save()},15,30,240);$('sdu').onclick=dutyList;if($('snt'))$('snt').onclick=()=>api('/push/test',{method:'POST'}).then(()=>toast('Test sent')).catch(e=>toast('Failed · '+e.message));
  $('snu').onclick=async e=>{const b=e.currentTarget;if(s.nudges){await disableNudges();b.classList.remove('on')}else if(await enableNudges()){b.classList.add('on');toast('Nudges on')}$('snh').textContent=nudgeText()};$('sq').onclick=()=>{closeSheet();openQuit()};$('sl').onclick=e=>{e.currentTarget.classList.toggle('on');setTimeout(toggleLock,350)};$('sx').onclick=exportBackup;$('si').onclick=()=>$('sif').click();$('sif').onchange=importBackup;
  hold($('se'),2200,async()=>{try{await idb.del('vault');await idb.del('lock')}catch(e){}st=DEF();location.reload()},'Erased')}
 function openHealth(){const s=st.settings;
@@ -1054,9 +1069,10 @@ async function boot(){
   if(!st.quit){openQuit()}else{const td=dayKey();if(st.lastOpen!==td){st.lastOpen=td;save();setTimeout(morning,500)}else checkMilestones()}
   if(new URLSearchParams(location.search).has('sos')){history.replaceState(null,'',location.pathname);setTimeout(()=>go('sos'),700)}
   if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='sos')go('sos')});
+  setTimeout(()=>offlineCheck(true),8000);
   sync(false);setInterval(()=>sync(false),10*60000);setInterval(checkMilestones,60000)};
  initGL();setTimeout(()=>lens(document.querySelector('.tab')),300);document.fonts&&document.fonts.ready.then(()=>lens(document.querySelector('.tab')));
- if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update();addEventListener('visibilitychange',()=>{if(!document.hidden)r.update()})}).catch(()=>{});
+ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update();addEventListener('visibilitychange',()=>{if(!document.hidden)r.update()})}).catch(()=>{});
   let reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloaded)return;reloaded=true;saveNow().then(()=>location.reload())})}
 }
 boot();
