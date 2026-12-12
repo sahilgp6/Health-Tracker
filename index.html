@@ -209,7 +209,7 @@ textarea.field{height:110px;padding:10px 14px;font-size:13px}
 #ckm{margin-top:6px}#ckm button{font-size:12px}
 .drow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}.drow span{font-size:13px;color:var(--dim)}.drow button{width:34px;height:34px;border-radius:17px;background:rgba(255,255,255,.08);color:var(--ink,#f6f3ec);flex:none}
 .tl p{font-size:13px;color:var(--dim);margin-top:8px}.tl b{color:#a6dcb6;font-weight:500}
-#lite *{touch-action:manipulation}
+*{touch-action:manipulation}
 .lnk{display:block;width:100%;margin-top:10px;padding:6px;font-size:13px;color:var(--dim);background:none;text-decoration:underline;text-underline-offset:3px}
 .tline{margin-top:14px;display:grid;gap:0}.tline div{display:grid;grid-template-columns:86px 1fr;gap:12px;padding:9px 0;border-top:1px solid var(--line);align-items:baseline}.tline b{font-weight:500;font-size:15px;color:var(--ink)}.tline span{font-size:15px;color:var(--dim);line-height:1.35}.tline .key span{color:var(--ink);font-weight:500}.tline em{font-style:normal;font-size:12px;color:var(--gold)}.tline .past{opacity:.4}
 .stepper button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -217,7 +217,16 @@ textarea.field{height:110px;padding:10px 14px;font-size:13px}
 .hrow{display:grid;grid-template-columns:1fr auto auto;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px;color:var(--dim)}.hrow b{color:var(--ink);font-weight:500}
 .num{font-variant-numeric:tabular-nums}
 body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-.tip{margin:0 0 12px}#lite .sbtn{margin-top:10px}
+#lite .tip{margin:0 0 12px}#lite .sbtn{margin-top:10px}
+.hk-g{color:var(--good)!important}.hk-w{color:var(--gold)!important}.hk-b{color:var(--bad)!important}
+.labs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;margin-top:12px}.labs div{display:flex;flex-direction:column;font-size:13px;color:var(--dim)}.labs b{font-size:15px;font-weight:500;color:var(--ink);margin-top:2px}
+.strk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;margin-top:12px}.strk div{display:flex;flex-direction:column}.strk span{font-size:13px;color:var(--dim)}.strk b{font-size:30px;font-weight:300;letter-spacing:-.02em;color:var(--ink)}.strk small{font-size:13px;color:var(--dim);font-weight:400}.strk em{font-style:normal;font-size:12px;color:var(--gold)}
+.mmap{width:100%;max-width:340px;display:block;margin:14px auto 4px}.mlg{display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--dim);margin-bottom:8px}.mlg i{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:5px;vertical-align:-1px}
+.bal{padding:10px 0;border-bottom:1px solid var(--line)}.bal b{font-weight:500;font-size:15px;color:var(--ink)}.bal span{display:block;font-size:13px;color:var(--dim);margin-top:2px}.bbar{position:relative;height:6px;border-radius:3px;margin-top:8px;background:linear-gradient(90deg,rgba(232,154,134,.35),rgba(166,220,182,.45) 35%,rgba(166,220,182,.45) 65%,rgba(242,194,123,.35))}.bbar i{position:absolute;top:-3px;width:12px;height:12px;border-radius:6px;margin-left:-6px;background:var(--ink)}.bbar i.off{background:var(--gold)}
+.stype{margin-top:10px}.stype button{font-size:13px}
+.setl{margin-top:12px}.setr{position:relative;overflow:hidden;border-radius:12px;margin-top:6px;touch-action:pan-y}.sbg{position:absolute;inset:0;display:flex;justify-content:space-between;align-items:center;padding:0 14px;font-size:13px;font-weight:500}.sbg span:first-child{color:var(--good)}.sbg span:last-child{color:var(--bad)}.setr.cp .sbg span:last-child,.setr.dl .sbg span:first-child{opacity:0}
+.sfg{position:relative;display:flex;gap:12px;align-items:center;padding:9px 12px;background:rgba(30,30,30,.92);border-radius:12px;transition:transform .25s;font-size:14px;color:var(--dim)}.sfg b{width:22px;color:var(--ink);font-weight:500}
+.ssb{font-style:normal;color:var(--gold)}
 .tip{font-size:15px;line-height:1.45;margin-top:10px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.07)}
 /* solar lunar switch */
 .sol{position:relative;display:flex;gap:6px;padding:5px;border-radius:24px;background:rgba(255,255,255,.08);margin-top:10px}
@@ -311,7 +320,7 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
   <div class="th"><p id="tdate">Today</p><h1 id="ttitle">Push</h1><p id="tsub"></p></div>
   <div class="week glass" data-r="20" id="week"></div>
   <div class="dsel pickbar" id="pick"></div><p class="wkl" id="wk"></p>
-  <div class="tools"><button class="pill glass" id="hotel" data-r="19">Hotel gym</button><button class="pill glass" id="report" data-r="19" data-keep>Weekly report</button><button class="pill glass" id="tpl" data-r="19" data-keep>Edit plan</button><button class="pill glass" id="prog" data-r="19" data-keep>Progress</button></div>
+  <div class="tools"><button class="pill glass" id="hotel" data-r="19">Hotel gym</button><button class="pill glass" id="report" data-r="19" data-keep>Weekly report</button><button class="pill glass" id="tpl" data-r="19" data-keep>Edit plan</button><button class="pill glass" id="prog" data-r="19" data-keep>Progress</button><button class="pill glass" id="mmap" data-r="19" data-keep>Muscle map</button></div>
   <div id="lite"></div><div class="exl" id="exl"></div>
   <button class="addb glass" data-r="20" id="addex" data-keep>+ Add exercise</button>
   <button class="hold" id="finish" style="--hc:rgba(242,194,123,.6);--hok:rgba(242,194,123,.95)"><span>Hold to finish workout</span></button>

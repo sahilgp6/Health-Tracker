@@ -51,6 +51,7 @@ Add these actions to the end of **Health Sync**:
    - If `type` is `caffeine`: **Log Health Sample**, Caffeine, value `mg`, unit mg.
    - If `type` is `protein`: **Log Health Sample**, Protein, value `g`, unit g.
    - If `type` is `weight`: **Log Health Sample**, Body Mass, value `kg`, unit kg.
+   - If `type` is `bp`: **Log Health Sample**, Blood Pressure, systolic `sys`, diastolic `dia`.
    - If `type` is `mindful`: log Mindful Minutes for `min` minutes, if your iOS version offers it. Otherwise skip it.
 
 ## 4. Make it automatic
