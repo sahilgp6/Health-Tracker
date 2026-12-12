@@ -25,3 +25,7 @@ A private health app that runs inside a photoreal mountain world: a smoke-free j
 - `sw.js`: offline cache
 - `a/`: images, videos and the exercise library
 - `worker/worker.js`: the Cloudflare Worker for Health sync
+
+## Credits
+
+Design tokens (type scale, text levels) informed by the Sitepeel DESIGN.md library (sitepeel.dev, CC BY 4.0).

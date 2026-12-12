@@ -1,7 +1,7 @@
 /* Health Tracker v1.0.0 · all data stays on this device (encrypted IndexedDB) */
 (()=>{
 'use strict';
-const VERSION='1.7.7';
+const VERSION='1.8.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -459,9 +459,9 @@ function recapCard(){const w=weekStats();return card('recap',`<h2>This week <spa
 async function shareRecap(){const w=weekStats(),c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d'),im=IMG.clear;
  if(im){const s=Math.max(1080/im.naturalWidth,1350/im.naturalHeight);x.drawImage(im,(1080-im.naturalWidth*s)/2,(1350-im.naturalHeight*s)/2,im.naturalWidth*s,im.naturalHeight*s)}else{x.fillStyle='#1b2024';x.fillRect(0,0,1080,1350)}
  const g=x.createLinearGradient(0,0,0,1350);g.addColorStop(0,'rgba(0,0,0,.15)');g.addColorStop(.45,'rgba(0,0,0,.35)');g.addColorStop(1,'rgba(0,0,0,.8)');x.fillStyle=g;x.fillRect(0,0,1080,1350);
- x.fillStyle='#f6f3ec';x.font='500 44px "Inter Tight",sans-serif';x.fillText('My week',80,640);x.font='300 30px "Inter Tight",sans-serif';x.fillStyle='rgba(246,243,236,.75)';x.fillText('from '+w.from.toLocaleDateString('en-GB',{day:'numeric',month:'long'}),80,690);
+ x.fillStyle='#f6f3ec';x.font='500 44px -apple-system,"SF Pro Display",system-ui,sans-serif';x.fillText('My week',80,640);x.font='300 30px -apple-system,"SF Pro Display",system-ui,sans-serif';x.fillStyle='rgba(246,243,236,.75)';x.fillText('from '+w.from.toLocaleDateString('en-GB',{day:'numeric',month:'long'}),80,690);
  const items=[[w.free!=null?w.free+'':w.cig+'',w.free!=null?'days smoke-free':'cigarettes'],[w.sessions+' / '+w.target,'sessions'],[w.rec!=null?w.rec+'%':'–','avg recovery'],[w.beaten+'','cravings beaten']];
- items.forEach(([v,l],i)=>{const cx=80+(i%2)*470,cy=830+Math.floor(i/2)*230;x.fillStyle=i===0?'#f2c27b':'#f6f3ec';x.font='300 120px "Inter Tight",sans-serif';x.fillText(v,cx,cy);x.fillStyle='rgba(246,243,236,.75)';x.font='400 32px "Inter Tight",sans-serif';x.fillText(l,cx,cy+50)});
+ items.forEach(([v,l],i)=>{const cx=80+(i%2)*470,cy=830+Math.floor(i/2)*230;x.fillStyle=i===0?'#f2c27b':'#f6f3ec';x.font='300 120px -apple-system,"SF Pro Display",system-ui,sans-serif';x.fillText(v,cx,cy);x.fillStyle='rgba(246,243,236,.75)';x.font='400 32px -apple-system,"SF Pro Display",system-ui,sans-serif';x.fillText(l,cx,cy+50)});
  const blob=await new Promise(r=>c.toBlob(r,'image/png')),file=new File([blob],`week-${dayKey(w.from)}.png`,{type:'image/png'});
  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e.name==='AbortError')return}
  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.appendChild(a);a.click();a.remove()}
